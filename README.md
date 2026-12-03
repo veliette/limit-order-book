@@ -82,6 +82,13 @@ limit-order-book/
 
 The structure will evolve as additional components are implemented.
 
+## Documentation
+
+- [Project Overview](docs/project-overview.md)
+- [Financial Concepts](docs/financial-concepts.md)
+- [Design Decisions](docs/design-decisions.md)
+- [Order Representation](docs/order-representation.md)
+
 ## Building and Testing
 
 ### Requirements
