@@ -75,6 +75,8 @@ limit-order-book/
 │   └── Order.hpp
 ├── tests/
 │   └── OrderTests.cpp
+├── .gitignore
+├── LICENSE
 └── README.md
 ```
 
@@ -125,4 +127,5 @@ Design decisions and implementation progress are documented throughout developme
 
 ## License
 
-To be determined.
+This project is licensed under the MIT License.
+See the [LICENSE](LICENSE) file for details.
