@@ -40,12 +40,24 @@ The system is being developed incrementally, with an emphasis on data structure 
   - Constructor validation.
   - Execution and cancellation behavior.
   - Invalid quantities and state transitions.
+ 
+- **Order Book implementation**
+  - Price-level organization using std::map<Price, std::list<Order>>.
+  - FIFO order storage within each price level.
+  - Order lookup using std::unordered_map<OrderID, OrderLocation>.
+  - Order insertion, lookup, and removal.
+  - Automatic removal of empty price levels.
+
+- **Order Book unit tests**
+  - 14 tests passing.
+  - Insertion at same and different price levels.
+  - Buy and Sell side handling.
+  - Invalid order rejection.
+  - Order lookup.
+  - Order removal, including empty price levels.
 
 ### Planned
 
-- Order Book implementation.
-- Price levels and price-time priority.
-- Efficient order lookup and cancellation.
 - Matching Engine.
 - Trade records and execution history.
 - Best bid/ask and market depth.
@@ -53,13 +65,17 @@ The system is being developed incrementally, with an emphasis on data structure 
 
 ## Design Decisions
 
-Some of the current architectural decisions include:
+The project follows these architectural principles:
 
 - C++17 as the project standard.
-- Integer-based price and quantity representations.
+- Integer-based price and quantity representations to avoid floating-point precision issues.
 - `std::optional<Price>` to distinguish Limit and Market orders.
-- `std::map` and `std::list` as the planned Order Book data structures.
-- Separate order management and matching responsibilities.
+- Encapsulation of order attributes, with public getters and controlled state modifications.
+- `std::map<Price, std::list<Order>>` to organize orders by price level.
+- FIFO priority within each price level using `std::list<Order>`.
+- `std::unordered_map<OrderID, OrderLocation>` to enable efficient order lookup and direct removal.
+- Stable list iterators to locate and remove orders without searching through entire price levels.
+- Separation of order management and matching responsibilities.
 - Incremental implementation supported by unit tests.
 
 ## Project Structure
@@ -106,6 +122,14 @@ From the project root:
 
 ```bash
 g++ -std=c++17 -Wall -Wextra -Wpedantic -Iinclude tests/OrderTests.cpp -o OrderTests
+```
+
+### Compile the OrderBook tests
+
+From the project root:
+
+```bash
+g++ -std=c++17 -Wall -Wextra -Wpedantic -Iinclude tests/OrderBookTests.cpp -o OrderBookTests
 ```
 
 ### Run the tests
