@@ -66,6 +66,10 @@ Some of the current architectural decisions include:
 
 ```text
 limit-order-book/
+├── docs/
+│   └── design-decisions.md
+│   └── financial-concepts.md
+│   └── project-overview.md
 ├── include/
 │   └── Order.hpp
 ├── tests/
