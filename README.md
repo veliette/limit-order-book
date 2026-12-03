@@ -69,6 +69,7 @@ limit-order-book/
 ├── docs/
 │   └── design-decisions.md
 │   └── financial-concepts.md
+│   └── order-representation.md
 │   └── project-overview.md
 ├── include/
 │   └── Order.hpp
