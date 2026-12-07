@@ -1,398 +1,792 @@
 #include "OrderBook.cpp"
 
-#include <iostream>
 #include <cassert>
+#include <iostream>
+#include <optional>
 
 // InsertOrder():
-void testInsertOrderSamePrices();
-void testInsertOrderDifferentPrices();
-void testInsertOrderDifferentSides();
-void testInsertOrderInvalidMarketOrder();
-void testInsertOrderInvalidFilledOrder();
-void testInsertOrderInvalidCanceledOrder();
+void testInsertOrdersSamePriceFIFO();
+void testInsertOrdersDifferentPricesAndPriority();
+void testInsertOrdersDifferentSides();
+void testInsertMarketOrder();
+void testInsertFilledOrder();
+void testInsertCanceledOrder();
 // FindOrder():
 void testFindExistingOrder();
 void testFindNonExistingOrder();
-void testFindDifferentSides();
-// RemoveOrder();
-void testRemoveExistingOrder();
-void testRemoveOrderFromMultiple();
-void testRemoveLastOrderFromMultiple();
-void testRemoveOrderFromBothSides();
+// RemoveOrder():
+void testInsertAndRemoveOrder();
+void testRemoveOrderMaintainsFIFO();
+void testRemoveOrdersFromBothSides();
 void testRemoveNonExistingOrder();
-
+void testRemoveLastOrderAtPriceLevel();
+// Best Bid / Best Ask:
+void testGetBestBidAndAsk();
+void testGetBestBidAndAskEmptyBook();
+// ExecuteOrder():
+void testExecuteOrderPartially();
+void testExecuteOrderFully();
+void testExecuteOrderPreservesOtherOrders();
+void testExecuteNonExistingOrder();
+void testExecuteOrderInvalidQuantity();
+// CancelOrder():
+void testCancelOrder();
+void testCancelOrderPreservesOtherOrders();
+void testCancelNonExistingOrder();
+void testCancelFilledOrder();
 
 int main() {
 
     // Test InsertOrder():
 
-    testInsertOrderSamePrices();
-    testInsertOrderDifferentPrices();
-    testInsertOrderDifferentSides();
-    testInsertOrderInvalidMarketOrder();
-    testInsertOrderInvalidFilledOrder();
-    testInsertOrderInvalidCanceledOrder();
+    testInsertOrdersSamePriceFIFO();
+    testInsertOrdersDifferentPricesAndPriority();
+    testInsertOrdersDifferentSides();
+    testInsertMarketOrder();
+    testInsertFilledOrder();
+    testInsertCanceledOrder();
 
     // Test FindOrder():
 
     testFindExistingOrder();
     testFindNonExistingOrder();
-    testFindDifferentSides();
 
     // Test RemoveOrder();
 
-    testRemoveExistingOrder();
-    testRemoveOrderFromMultiple();
-    testRemoveLastOrderFromMultiple();
-    testRemoveOrderFromBothSides();
+    testInsertAndRemoveOrder();
+    testRemoveOrderMaintainsFIFO();
+    testRemoveOrdersFromBothSides();
     testRemoveNonExistingOrder();
+    testRemoveLastOrderAtPriceLevel();
+
+    // Test Best Bid / Best Ask:
+
+    testGetBestBidAndAsk();
+    testGetBestBidAndAskEmptyBook();
+
+    // Test ExecuteOrder():
+
+    testExecuteOrderPartially();
+    testExecuteOrderFully();
+    testExecuteOrderPreservesOtherOrders();
+    testExecuteNonExistingOrder();
+    testExecuteOrderInvalidQuantity();
+
+    // Test CancelOrder():
+
+    testCancelOrder();
+    testCancelOrderPreservesOtherOrders();
+    testCancelNonExistingOrder();
+    testCancelFilledOrder();
 
     return 0;
 }
 
 // InsertOrder():
 
-void testInsertOrderSamePrices() {
+void testInsertOrdersSamePriceFIFO() {
     Order order1(1, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
     Order order2(2, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
-    Price price = order1.getPrice().value();
-    std::map<Price, std::list<Order>> buyBook;
-    std::map<Price, std::list<Order>> sellBook;
-    std::unordered_map<OrderID, OrderLocation> orderLookup;
+    OrderBook book;
 
-    insertOrder(sellBook, buyBook, orderLookup, order1);
-    insertOrder(sellBook, buyBook, orderLookup, order2);
+    book.insertOrder(order1);
+    book.insertOrder(order2);
 
-    assert(buyBook.size() == 1);
-    assert(sellBook.size() == 0);
-    assert(buyBook[price].size() == 2);
-    assert(buyBook[price].front().getID() == 1);
-    assert(buyBook[price].back().getID() == 2);
-    assert(orderLookup.size() == 2);
-    assert(orderLookup.find(1) != orderLookup.end());
-    assert(orderLookup[1].side == Side::Buy);
-    assert(orderLookup[1].price == price);
-    assert(orderLookup[1].position->getID() == 1);
-    assert(orderLookup.find(2) != orderLookup.end());
-    assert(orderLookup[2].side == Side::Buy);
-    assert(orderLookup[2].price == price);
-    assert(orderLookup[2].position->getID() == 2);
+    const Order *result1 = book.findOrder(order1.getID());
+    const Order *result2 = book.findOrder(order2.getID());
 
-    std::cout << "test InsertOrder() Same Prices: PASSED\n";
+    assert(result1 != nullptr);
+    assert(result2 != nullptr);
+    assert(result1->getID() == 1);
+    assert(result2->getID() == 2);
+    assert(result1->getSide() == Side::Buy);
+    assert(result2->getSide() == Side::Buy);
+    assert(result1->getType() == OrderType::Limit);
+    assert(result2->getType() == OrderType::Limit);
+    assert(result1->getPrice().value() == 100);
+    assert(result2->getPrice().value() == 100);
+    assert(result1->getOriginalQuantity() == 10);
+    assert(result2->getOriginalQuantity() == 10);
+    assert(result1->getRemainingQuantity() == 10);
+    assert(result2->getRemainingQuantity() == 10);
+    
+    assert(book.getBestBid() != nullptr);
+    assert(book.getBestAsk() == nullptr);
+
+    assert(book.getBestBid() == result1);
+    assert(book.getBestBid()->getID() == 1);
+    assert(book.getBestBid()->getSide() == Side::Buy);
+    assert(book.getBestBid()->getType() == OrderType::Limit);
+    assert(book.getBestBid()->getPrice().value() == 100);
+    assert(book.getBestBid()->getOriginalQuantity() == 10);
+    assert(book.getBestBid()->getRemainingQuantity() == 10);
+
+    book.removeOrder(order1.getID());
+
+    assert(book.getBestBid() == result2);
+    assert(book.getBestBid()->getID() == 2);
+    assert(book.getBestBid()->getSide() == Side::Buy);
+    assert(book.getBestBid()->getType() == OrderType::Limit);
+    assert(book.getBestBid()->getPrice().value() == 100);
+    assert(book.getBestBid()->getOriginalQuantity() == 10);
+    assert(book.getBestBid()->getRemainingQuantity() == 10);
+
+    book.removeOrder(order2.getID());
+
+    assert(book.getBestBid() == nullptr);
+
+    std::cout << "test InsertOrdersSamePriceFIFO(): PASSED\n";
 }
 
-void testInsertOrderDifferentPrices() { 
+void testInsertOrdersDifferentPricesAndPriority() { 
     Order order1(3, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
     Order order2(4, Side::Buy, OrderType::Limit, std::optional<Price>{90}, 10);
     Order order3(5, Side::Buy, OrderType::Limit, std::optional<Price>{110}, 10);
-    std::map<Price, std::list<Order>> buyBook;
-    std::map<Price, std::list<Order>> sellBook;
-    std::unordered_map<OrderID, OrderLocation> orderLookup;
+    OrderBook book;
 
-    insertOrder(sellBook, buyBook, orderLookup, order1);
-    insertOrder(sellBook, buyBook, orderLookup, order2);
-    insertOrder(sellBook, buyBook, orderLookup, order3);
+    book.insertOrder(order1);
+    book.insertOrder(order2);
+    book.insertOrder(order3);
 
-    assert(buyBook.size() == 3);
-    assert(buyBook[order1.getPrice().value()].size() == 1);
-    assert(buyBook[order2.getPrice().value()].size() == 1);
-    assert(buyBook[order3.getPrice().value()].size() == 1);
-    assert(buyBook.begin()->first == 90);
-    assert(buyBook.rbegin()->first == 110);
+    const Order *result1 = book.findOrder(order1.getID());
+    const Order *result2 = book.findOrder(order2.getID());
+    const Order *result3 = book.findOrder(order3.getID());
 
-    auto it = buyBook.begin();
-    assert(it->first == 90);
-    it = std::next(it);
-    assert(it->first == 100);
-    it = std::next(it);
-    assert(it->first == 110);
+    assert(result1 != nullptr);
+    assert(result2 != nullptr);
+    assert(result3 != nullptr);
+    assert(result1->getID() == 3);
+    assert(result2->getID() == 4);
+    assert(result3->getID() == 5);
 
-    assert(orderLookup.size() == 3);
-    assert(orderLookup.find(3) != orderLookup.end());
-    assert(orderLookup[3].side == Side::Buy);
-    assert(orderLookup[3].price == order1.getPrice().value());
-    assert(orderLookup[3].position->getID() == 3);
-    assert(orderLookup.find(4) != orderLookup.end());
-    assert(orderLookup[4].side == Side::Buy);
-    assert(orderLookup[4].price == order2.getPrice().value());
-    assert(orderLookup[4].position->getID() == 4);
-    assert(orderLookup.find(5) != orderLookup.end());
-    assert(orderLookup[5].side == Side::Buy);
-    assert(orderLookup[5].price == order3.getPrice().value());
-    assert(orderLookup[5].position->getID() == 5);
+    assert(book.getBestBid() != nullptr);
+    assert(book.getBestAsk() == nullptr);
 
-    std::cout << "test InsertOrder() Different Prices: PASSED\n";
+    assert(book.getBestBid() == result3);
+    assert(book.getBestBid()->getID() == 5);
+    assert(book.getBestBid()->getPrice().value() == 110);
+
+    book.removeOrder(order3.getID());
+
+    assert(book.getBestBid() == result1);
+    assert(book.getBestBid()->getID() == 3);
+    assert(book.getBestBid()->getPrice().value() == 100);
+
+    book.removeOrder(order1.getID());
+
+    assert(book.getBestBid() == result2);
+    assert(book.getBestBid()->getID() == 4);
+    assert(book.getBestBid()->getPrice().value() == 90);
+
+    book.removeOrder(order2.getID());
+
+    assert(book.getBestBid() == nullptr);
+
+    std::cout << "test InsertOrdersDifferentPricesAndPriority(): PASSED\n";
 }
 
-void testInsertOrderDifferentSides() {
+void testInsertOrdersDifferentSides() {
     Order order1(6, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
     Order order2(7, Side::Sell, OrderType::Limit, std::optional<Price>{100}, 10);
-    Price price1 = order1.getPrice().value();
-    Price price2 = order2.getPrice().value();
-    std::map<Price, std::list<Order>> buyBook;
-    std::map<Price, std::list<Order>> sellBook;
-    std::unordered_map<OrderID, OrderLocation> orderLookup;
+    OrderBook book;
 
-    insertOrder(sellBook, buyBook, orderLookup, order1);
-    insertOrder(sellBook, buyBook, orderLookup, order2);
+    book.insertOrder(order1);
+    book.insertOrder(order2);
 
-    assert(buyBook.size() == 1);
-    assert(buyBook.find(price1) != buyBook.end());
-    assert(buyBook[price1].size() == 1);
-    assert(buyBook.begin()->second.front().getID() == 6);
+    const Order *result1 = book.findOrder(order1.getID());
+    const Order *result2 = book.findOrder(order2.getID());
 
-    assert(sellBook.size() == 1);
-    assert(sellBook.find(price2) != sellBook.end());
-    assert(sellBook[price2].size() == 1);
-    assert(sellBook.begin()->second.front().getID() == 7);
+    assert(result1 != nullptr);
+    assert(result2 != nullptr);
 
-    assert(orderLookup.size() == 2);
-    assert(orderLookup.find(6) != orderLookup.end());
-    assert(orderLookup[6].position->getSide() == Side::Buy);
-    assert(orderLookup[6].position->getID() == 6);
-    assert(orderLookup.find(7) != orderLookup.end());
-    assert(orderLookup[7].position->getSide() == Side::Sell);
-    assert(orderLookup[7].position->getID() == 7);
+    assert(result1->getID() == 6);
+    assert(result2->getID() == 7);
+    assert(result1->getSide() == Side::Buy);
+    assert(result2->getSide() == Side::Sell);
+    
+    assert(book.getBestBid() != nullptr);
+    assert(book.getBestAsk() != nullptr);
 
-    std::cout << "test InsertOrder() Different Sides: PASSED\n";
+    assert(book.getBestBid() == result1);
+    assert(book.getBestBid()->getID() == 6);
+    assert(book.getBestBid()->getSide() == Side::Buy);
+    assert(book.getBestBid()->getType() == OrderType::Limit);
+    assert(book.getBestBid()->getPrice().value() == 100);
+    assert(book.getBestBid()->getOriginalQuantity() == 10);
+    assert(book.getBestBid()->getRemainingQuantity() == 10);
+
+    assert(book.getBestAsk() == result2);
+    assert(book.getBestAsk()->getID() == 7);
+    assert(book.getBestAsk()->getSide() == Side::Sell);
+    assert(book.getBestAsk()->getType() == OrderType::Limit);
+    assert(book.getBestAsk()->getPrice().value() == 100);
+    assert(book.getBestAsk()->getOriginalQuantity() == 10);
+    assert(book.getBestAsk()->getRemainingQuantity() == 10);
+
+    book.removeOrder(order1.getID());
+    book.removeOrder(order2.getID());
+
+    assert(book.getBestBid() == nullptr);
+    assert(book.getBestAsk() == nullptr);
+
+    std::cout << "test InsertOrdersDifferentSides(): PASSED\n";
 }
 
-void testInsertOrderInvalidMarketOrder() {
+void testInsertMarketOrder() {
     Order order(8, Side::Buy, OrderType::Market, std::nullopt, 10);
-    std::map<Price, std::list<Order>> buyBook;
-    std::map<Price, std::list<Order>> sellBook;
-    std::unordered_map<OrderID, OrderLocation> orderLookup;
+    OrderBook book;
 
-    insertOrder(sellBook, buyBook, orderLookup, order);
+    book.insertOrder(order);
 
-    assert(buyBook.size() == 0);
-    assert(sellBook.size() == 0);
+    const Order *result = book.findOrder(order.getID());
 
-    assert(orderLookup.size() == 0);
-    assert(orderLookup.find(8) == orderLookup.end());
+    assert(result == nullptr);
 
-    std::cout << "test InsertOrder() Invalid Market Order: PASSED\n";
+    assert(book.getBestBid() == nullptr);
+    assert(book.getBestAsk() == nullptr);
+
+    std::cout << "test InsertMarketOrder(): PASSED\n";
 }
 
-void testInsertOrderInvalidFilledOrder() {
+void testInsertFilledOrder() {
     Order order(9, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
-    Price price = order.getPrice().value();
-    std::map<Price, std::list<Order>> buyBook;
-    std::map<Price, std::list<Order>> sellBook;
-    std::unordered_map<OrderID, OrderLocation> orderLookup;
+    OrderBook book;
 
     order.execute(10);
 
-    insertOrder(sellBook, buyBook, orderLookup, order);
+    assert(order.getStatus() == OrderStatus::Filled);
 
-    assert(buyBook.size() == 0);
-    assert(buyBook.find(price) == buyBook.end());
-    assert(sellBook.size() == 0);
-    assert(sellBook.find(price) == sellBook.end());
+    book.insertOrder(order);
 
-    assert(orderLookup.size() == 0);
-    assert(orderLookup.find(9) == orderLookup.end());
+    const Order *result = book.findOrder(order.getID());
 
-    std::cout << "test InsertOrder() Invalid Filled Order: PASSED\n";
+    assert(result == nullptr);
+
+    assert(book.getBestBid() == nullptr);
+    assert(book.getBestAsk() == nullptr);
+
+    std::cout << "test InsertFilledOrder(): PASSED\n";
 }
 
-void testInsertOrderInvalidCanceledOrder() {
+void testInsertCanceledOrder() {
     Order order(10, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
-    Price price = order.getPrice().value();
-    std::map<Price, std::list<Order>> buyBook;
-    std::map<Price, std::list<Order>> sellBook;
-    std::unordered_map<OrderID, OrderLocation> orderLookup;
+    OrderBook book;
 
     order.cancel();
 
-    insertOrder(sellBook, buyBook, orderLookup, order);
+    assert(order.getStatus() == OrderStatus::Canceled);
 
-    assert(buyBook.size() == 0);
-    assert(buyBook.find(price) == buyBook.end());
-    assert(sellBook.size() == 0);
-    assert(sellBook.find(price) == sellBook.end());
+    book.insertOrder(order);
 
-    assert(orderLookup.size() == 0);
-    assert(orderLookup.find(10) == orderLookup.end());
+    const Order *result = book.findOrder(order.getID());
 
-    std::cout << "test InsertOrder() Invalid Canceled Order: PASSED\n";
+    assert(result == nullptr);
+
+    assert(book.getBestBid() == nullptr);
+    assert(book.getBestAsk() == nullptr);
+
+
+    std::cout << "test InsertCanceledOrder(): PASSED\n";
 }
 
 // FindOrder():
 
 void testFindExistingOrder() {
     Order order(1, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
-    std::map<Price, std::list<Order>> buyBook;
-    std::map<Price, std::list<Order>> sellBook;
-    std::unordered_map<OrderID, OrderLocation> orderLookup;
+    OrderBook book;
 
-    insertOrder(sellBook, buyBook, orderLookup, order);
+    book.insertOrder(order);
 
-    Order *foundOrder = findOrder(orderLookup, order.getID());
+    const Order *found = book.findOrder(order.getID());
 
-    assert(foundOrder != nullptr);
-    assert(foundOrder->getStatus() == OrderStatus::Original);
-    assert(foundOrder->getID() == 1);
-    assert(foundOrder->getSide() == Side::Buy);
-    assert(foundOrder->getPrice().value() == 100);
-    assert(foundOrder->getOriginalQuantity() == 10);
-    assert(foundOrder == &(*orderLookup[1].position));
+    assert(found != nullptr);
+    assert(found->getStatus() == OrderStatus::Original);
+    assert(found->getID() == 1);
+    assert(found->getSide() == Side::Buy);
+    assert(found->getType() == OrderType::Limit);
+    assert(found->getPrice().value() == 100);
+    assert(found->getOriginalQuantity() == 10);
+    assert(found->getRemainingQuantity() == 10);
 
-    std::cout << "test Find() Existing Order: PASSED\n";
+    assert(found == book.getBestBid());
+
+    std::cout << "test FindExistingOrder(): PASSED\n";
 }
 
 void testFindNonExistingOrder() {
-    std::map<Price, std::list<Order>> buyBook;
-    std::map<Price, std::list<Order>> sellBook;
-    std::unordered_map<OrderID, OrderLocation> orderLookup;
+    OrderBook book;
 
-    Order *foundOrder = findOrder(orderLookup, 999);
+    assert(book.findOrder(999) == nullptr);
+    assert(book.getBestBid() == nullptr);
 
-    assert(foundOrder == nullptr);
-
-    std::cout << "test Find() Non Existing Order: PASSED\n";
+    std::cout << "test FindNonExistingOrder(): PASSED\n";
 }
 
-void testFindDifferentSides() {
-    Order order1(2, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
-    Order order2(3, Side::Sell, OrderType::Limit, std::optional<Price>{100}, 10);
-    std::map<Price, std::list<Order>> buyBook;
-    std::map<Price, std::list<Order>> sellBook;
-    std::unordered_map<OrderID, OrderLocation> orderLookup;
+// RemoveOrder():
 
-    insertOrder(sellBook, buyBook, orderLookup, order1);
-    insertOrder(sellBook, buyBook, orderLookup, order2);
-
-    Order *foundOrder1 = findOrder(orderLookup, 2);
-    Order *foundOrder2 = findOrder(orderLookup, 3);
-
-    assert(foundOrder1 != nullptr);
-    assert(foundOrder1 == &(*orderLookup[2].position));
-    assert(foundOrder1->getID() == 2);
-    assert(foundOrder1->getID() == buyBook[100].front().getID());
-    
-    assert(foundOrder2 != nullptr);
-    assert(foundOrder2 == &(*orderLookup[3].position));
-    assert(foundOrder2->getID() == 3);
-    assert(foundOrder2->getID() == sellBook[100].front().getID());
-
-    std::cout << "test Find() Different Sides: PASSED\n";
-}
-
-// RemoveOrder();
-
-void testRemoveExistingOrder() {
+void testInsertAndRemoveOrder() {
     Order order(1, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
-    std::map<Price, std::list<Order>> buyBook;
-    std::map<Price, std::list<Order>> sellBook;
-    std::unordered_map<OrderID, OrderLocation> orderLookup;
+    OrderBook book;
 
-    insertOrder(sellBook, buyBook, orderLookup, order);
+    book.insertOrder(order);
 
-    removeOrder(sellBook, buyBook, orderLookup, order.getID());
+    book.removeOrder(order.getID());
 
-    assert(buyBook.size() == 0);
-    assert(orderLookup.size() == 0);
+    assert(book.findOrder(order.getID()) == nullptr);
 
-    assert(orderLookup.find(1) == orderLookup.end());
+    assert(book.getBestBid() == nullptr);
+    assert(book.getBestAsk() == nullptr);
 
-    std::cout << "test Remove() Existing Order: PASSED\n";
+    std::cout << "test InsertAndRemoveOrder(): PASSED\n";
 }
 
-void testRemoveOrderFromMultiple() {
+void testRemoveOrderMaintainsFIFO() {
     Order order1(2, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
     Order order2(3, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
     Order order3(4, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
-    std::map<Price, std::list<Order>> buyBook;
-    std::map<Price, std::list<Order>> sellBook;
-    std::unordered_map<OrderID, OrderLocation> orderLookup;
+    OrderBook book;
 
-    insertOrder(sellBook, buyBook, orderLookup, order1);
-    insertOrder(sellBook, buyBook, orderLookup, order2);
-    insertOrder(sellBook, buyBook, orderLookup, order3);
+    book.insertOrder(order1);
+    book.insertOrder(order2);
+    book.insertOrder(order3);
 
-    removeOrder(sellBook, buyBook, orderLookup, order2.getID());
+    const Order *result1 = book.findOrder(order1.getID());
+    const Order *result2 = book.findOrder(order2.getID());
+    const Order *result3 = book.findOrder(order3.getID());
 
-    assert(buyBook.size() == 1);
-    assert(buyBook[100].size() == 2);
-    assert(buyBook[100].front().getID() == 2);
-    assert(buyBook[100].back().getID() == 4);
+    assert(result1 != nullptr);
+    assert(result2 != nullptr);
+    assert(result3 != nullptr);
+    assert(result1->getID() == 2);
+    assert(result2->getID() == 3);
+    assert(result3->getID() == 4);
 
-    assert(orderLookup.size() == 2);
-    assert(orderLookup.find(2) != orderLookup.end());
-    assert(orderLookup.find(3) == orderLookup.end());
-    assert(orderLookup.find(4) != orderLookup.end());
+    assert(book.getBestBid() != nullptr);
+    assert(book.getBestAsk() == nullptr);
 
-    std::cout << "test Remove() Order From Multiple: PASSED\n";
+    assert(book.getBestBid() == result1);
+    assert(book.getBestBid()->getID() == 2);
+    assert(book.getBestBid()->getPrice().value() == 100);
+
+    book.removeOrder(order2.getID());
+
+    result2 = book.findOrder(order2.getID());
+
+    assert(result1 != nullptr);
+    assert(result2 == nullptr);
+    assert(result3 != nullptr);
+
+    assert(book.getBestBid() == result1);
+    assert(book.getBestBid()->getID() == 2);
+    assert(book.getBestBid()->getPrice().value() == 100);
+
+    book.removeOrder(order1.getID());
+
+    result1 = book.findOrder(order1.getID());
+
+    assert(result1 == nullptr);
+    assert(result3 != nullptr);
+
+    assert(book.getBestBid() == result3);
+    assert(book.getBestBid()->getID() == 4);
+    assert(book.getBestBid()->getPrice().value() == 100);
+
+    book.removeOrder(order3.getID());
+
+    result3 = book.findOrder(order3.getID());
+
+    assert(result3 == nullptr);
+
+    assert(book.getBestBid() == nullptr);
+
+    std::cout << "test RemoveOrderMaintainsFIFO(): PASSED\n";
 }
 
-void testRemoveLastOrderFromMultiple() {
-    Order order1(5, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
-    Order order2(6, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
-    Order order3(7, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
-    std::map<Price, std::list<Order>> buyBook;
-    std::map<Price, std::list<Order>> sellBook;
-    std::unordered_map<OrderID, OrderLocation> orderLookup;
-
-    insertOrder(sellBook, buyBook, orderLookup, order1);
-    insertOrder(sellBook, buyBook, orderLookup, order2);
-    insertOrder(sellBook, buyBook, orderLookup, order3);
-
-    removeOrder(sellBook, buyBook, orderLookup, order3.getID());
-
-    assert(buyBook.size() == 1);
-    assert(buyBook[100].size() == 2);
-    assert(buyBook[100].front().getID() == 5);
-    assert(buyBook[100].back().getID() == 6);
-
-    assert(orderLookup.size() == 2);
-    assert(orderLookup.find(5) != orderLookup.end());
-    assert(orderLookup.find(6) != orderLookup.end());
-    assert(orderLookup.find(7) == orderLookup.end());
-
-    std::cout << "test Remove() Last Order From Multiple: PASSED\n";
-}
-
-void testRemoveOrderFromBothSides() {
+void testRemoveOrdersFromBothSides() {
     Order order1(8, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
     Order order2(9, Side::Sell, OrderType::Limit, std::optional<Price>{100}, 10);
-    std::map<Price, std::list<Order>> buyBook;
-    std::map<Price, std::list<Order>> sellBook;
-    std::unordered_map<OrderID, OrderLocation> orderLookup;
+    OrderBook book;
 
-    insertOrder(sellBook, buyBook, orderLookup, order1);
-    insertOrder(sellBook, buyBook, orderLookup, order2);
+    book.insertOrder(order1);
+    book.insertOrder(order2);
 
-    removeOrder(sellBook, buyBook, orderLookup, order1.getID());
-    removeOrder(sellBook, buyBook, orderLookup, order2.getID());
+    book.removeOrder(order1.getID());
+    book.removeOrder(order2.getID());
 
-    assert(buyBook.size() == 0);
-    assert(buyBook.find(100) == buyBook.end());
+    assert(book.findOrder(order1.getID()) == nullptr);
+    assert(book.findOrder(order2.getID()) == nullptr);
 
-    assert(sellBook.size() == 0);
-    assert(sellBook.find(100) == sellBook.end());
+    assert(book.getBestBid() == nullptr);
+    assert(book.getBestAsk() == nullptr);
 
-    assert(orderLookup.size() == 0);
-    assert(orderLookup.find(8) == orderLookup.end());
-    assert(orderLookup.find(9) == orderLookup.end());
-
-    std::cout << "test Remove() Order From Both Sides: PASSED\n";
+    std::cout << "test RemoveOrdersFromBothSides(): PASSED\n";
 }
 
 void testRemoveNonExistingOrder() {
-    Order order(10, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
-    std::map<Price, std::list<Order>> buyBook;
-    std::map<Price, std::list<Order>> sellBook;
-    std::unordered_map<OrderID, OrderLocation> orderLookup;
+    OrderBook book;
 
-    removeOrder(sellBook, buyBook, orderLookup, order.getID());
+    book.removeOrder(999);
 
-    assert(buyBook.size() == 0);
-    assert(buyBook.find(100) == buyBook.end());
+    assert(book.findOrder(999) == nullptr);
 
-    assert(orderLookup.size() == 0);
-    assert(orderLookup.find(10) == orderLookup.end());
+    assert(book.getBestBid() == nullptr);
+    assert(book.getBestAsk() == nullptr);
 
-    std::cout << "test Remove() Non Existing Order: PASSED\n";
+    std::cout << "test RemoveNonExistingOrder(): PASSED\n";
+}
+
+void testRemoveLastOrderAtPriceLevel() {
+    Order order1(10, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
+    Order order2(11, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
+    Order order3(12, Side::Buy, OrderType::Limit, std::optional<Price>{90}, 10);
+    OrderBook book;
+
+    book.insertOrder(order1);
+    book.insertOrder(order2);
+    book.insertOrder(order3);
+
+    const Order *result1 = book.findOrder(order1.getID());
+    const Order *result2 = book.findOrder(order2.getID());
+    const Order *result3 = book.findOrder(order3.getID());
+
+    assert(result1 != nullptr);
+    assert(result2 != nullptr);
+    assert(result3 != nullptr);
+    assert(result1->getID() == 10);
+    assert(result2->getID() == 11);
+    assert(result3->getID() == 12);
+
+    assert(book.getBestBid() != nullptr);
+    assert(book.getBestAsk() == nullptr);
+
+    assert(book.getBestBid() == result1);
+    assert(book.getBestBid()->getID() == 10);
+    assert(book.getBestBid()->getPrice().value() == 100);
+
+    book.removeOrder(order1.getID());
+
+    result1 = book.findOrder(order1.getID());
+
+    assert(result1 == nullptr);
+    assert(result2 != nullptr);
+    assert(result3 != nullptr);
+
+    assert(book.getBestBid() == result2);
+    assert(book.getBestBid()->getID() == 11);
+    assert(book.getBestBid()->getPrice().value() == 100);
+
+    book.removeOrder(order2.getID());
+
+    result2 = book.findOrder(order2.getID());
+
+    assert(result2 == nullptr);
+    assert(result3 != nullptr);
+
+    assert(book.getBestBid() == result3);
+    assert(book.getBestBid()->getID() == 12);
+    assert(book.getBestBid()->getPrice().value() == 90);
+
+    assert(book.findOrder(order1.getID()) == nullptr);
+    assert(book.findOrder(order2.getID()) == nullptr);
+    assert(book.findOrder(order3.getID()) != nullptr);
+
+    std::cout << "test RemoveLastOrderAtPriceLevel(): PASSED\n";
+}
+
+// Best Bid / Best Ask:
+
+void testGetBestBidAndAsk() {
+    Order order1(1, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
+    Order order2(2, Side::Buy, OrderType::Limit, std::optional<Price>{110}, 10);
+    Order order3(3, Side::Buy, OrderType::Limit, std::optional<Price>{110}, 10);
+    Order order4(4, Side::Sell, OrderType::Limit, std::optional<Price>{120}, 10);
+    Order order5(5, Side::Sell, OrderType::Limit, std::optional<Price>{90}, 10);
+    Order order6(6, Side::Sell, OrderType::Limit, std::optional<Price>{90}, 10);
+    OrderBook book;
+
+    book.insertOrder(order1);
+    book.insertOrder(order2);
+    book.insertOrder(order3);
+    book.insertOrder(order4);
+    book.insertOrder(order5);
+    book.insertOrder(order6);
+
+    const Order *result2 = book.findOrder(order2.getID());
+    const Order *result5 = book.findOrder(order5.getID());
+
+    assert(result2 != nullptr);
+    assert(result5 != nullptr);
+
+    assert(book.getBestBid() == result2);
+    assert(book.getBestBid()->getID() == 2);
+    assert(book.getBestBid()->getSide() == Side::Buy);
+    assert(book.getBestBid()->getPrice().value() == 110);
+
+    assert(book.getBestAsk() == result5);
+    assert(book.getBestAsk()->getID() == 5);
+    assert(book.getBestAsk()->getSide() == Side::Sell);
+    assert(book.getBestAsk()->getPrice().value() == 90);
+    
+    std::cout << "test GetBestBidAndAsk(): PASSED\n";
+}
+
+void testGetBestBidAndAskEmptyBook() {
+    OrderBook book;
+
+    assert(book.getBestBid() == nullptr);
+    assert(book.getBestAsk() == nullptr);
+    
+    std::cout << "test GetBestBidAndAskEmptyBook(): PASSED\n";
+}
+
+// ExecuteOrder():
+
+void testExecuteOrderPartially() {
+    Order order(1, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
+    OrderBook book;
+
+    book.insertOrder(order);
+
+    book.executeOrder(order.getID(), 4);
+
+    const Order *found = book.findOrder(order.getID());
+
+    assert(found != nullptr);
+    assert(found->getStatus() == OrderStatus::PartiallyFilled);
+    assert(found->getID() == 1);
+    assert(found->getSide() == Side::Buy);
+    assert(found->getType() == OrderType::Limit);
+    assert(found->getPrice().value() == 100);
+    assert(found->getOriginalQuantity() == 10);
+    assert(found->getRemainingQuantity() == 6);
+
+    assert(book.getBestBid() == found);
+    assert(book.getBestAsk() == nullptr);
+
+    assert(book.getBestBid()->getID() == 1);
+    assert(book.getBestBid()->getStatus() == OrderStatus::PartiallyFilled);
+
+    std::cout << "test ExecuteOrderPartially(): PASSED\n";
+}
+
+void testExecuteOrderFully() {
+    Order order(2, Side::Sell, OrderType::Limit, std::optional<Price>{110}, 10);
+    OrderBook book;
+
+    book.insertOrder(order);
+
+    book.executeOrder(order.getID(), 10);
+
+    const Order *found = book.findOrder(order.getID());
+
+    assert(found == nullptr);
+
+    assert(book.getBestBid() == nullptr);
+    assert(book.getBestAsk() == nullptr);
+
+    std::cout << "test ExecuteOrderFully(): PASSED\n";
+}
+
+void testExecuteOrderPreservesOtherOrders() {
+    Order order1(3, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
+    Order order2(4, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 8);
+    Order order3(5, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 6);
+    OrderBook book;
+
+    book.insertOrder(order1);
+    book.insertOrder(order2);
+    book.insertOrder(order3);
+
+    book.executeOrder(order2.getID(), 4);
+
+    const Order *found1 = book.findOrder(order1.getID());
+    const Order *found2 = book.findOrder(order2.getID());
+    const Order *found3 = book.findOrder(order3.getID());
+
+    assert(found1 != nullptr);
+    assert(found2 != nullptr);
+    assert(found3 != nullptr);
+
+    assert(found1->getRemainingQuantity() == 10);
+    assert(found1->getStatus() == OrderStatus::Original);
+    assert(found2->getRemainingQuantity() == 4);
+    assert(found2->getStatus() == OrderStatus::PartiallyFilled);
+    assert(found3->getRemainingQuantity() == 6);
+    assert(found3->getStatus() == OrderStatus::Original);
+
+    assert(book.getBestBid() == found1);
+    assert(book.getBestAsk() == nullptr);
+
+    book.removeOrder(order1.getID());
+
+    assert(book.getBestBid() == found2);
+
+    book.removeOrder(order2.getID());
+
+    assert(book.getBestBid() == found3);
+
+    book.removeOrder(order3.getID());
+
+    assert(book.getBestBid() == nullptr);
+
+    std::cout << "test ExecuteOrderPreservesOtherOrders(): PASSED\n";
+}
+
+void testExecuteNonExistingOrder() {
+    OrderBook book;
+
+    bool exceptionThrown = false;
+
+    try {
+        book.executeOrder(999, 4);
+    } catch (const std::logic_error&) {
+        exceptionThrown = true;
+    }
+
+    assert(exceptionThrown);
+
+    assert(book.findOrder(999) == nullptr);
+
+    assert(book.getBestBid() == nullptr);
+    assert(book.getBestAsk() == nullptr);
+
+    std::cout << "test ExecuteNonExistingOrder(): PASSED\n";
+}
+
+void testExecuteOrderInvalidQuantity() {
+    Order order(6, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
+    OrderBook book;
+
+    book.insertOrder(order);
+
+    bool exceptionThrown = false;
+
+    try {
+        book.executeOrder(order.getID(), 11);
+    } catch (const std::invalid_argument&) {
+        exceptionThrown = true;
+    }
+
+    assert(exceptionThrown);
+
+    assert(book.getBestBid() != nullptr);
+    assert(book.getBestAsk() == nullptr);
+
+    const Order *found = book.findOrder(order.getID());
+
+    assert(found != nullptr);
+    assert(found == book.getBestBid());
+    assert(found->getStatus() == OrderStatus::Original);
+    assert(found->getSide() == Side::Buy);
+    assert(found->getType() == OrderType::Limit);
+    assert(found->getOriginalQuantity() == 10);
+    assert(found->getRemainingQuantity() == 10);
+
+    std::cout << "test ExecuteOrderInvalidQuantity(): PASSED\n";
+}
+
+// CancelOrder():
+
+void testCancelOrder() {
+    Order order(1, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
+    OrderBook book;
+
+    book.insertOrder(order);
+
+    book.cancelOrder(order.getID());
+
+    assert(book.findOrder(order.getID()) == nullptr);
+
+    assert(book.getBestBid() == nullptr);
+    assert(book.getBestAsk() == nullptr);
+
+    std::cout << "test CancelOrder(): PASSED\n";
+}
+
+void testCancelOrderPreservesOtherOrders() {
+    Order order1(2, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
+    Order order2(3, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 8);
+    Order order3(4, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 6);
+    OrderBook book;
+
+    book.insertOrder(order1);
+    book.insertOrder(order2);
+    book.insertOrder(order3);
+
+    book.cancelOrder(order2.getID());
+
+    const Order *found1 = book.findOrder(order1.getID());
+    const Order *found2 = book.findOrder(order2.getID());
+    const Order *found3 = book.findOrder(order3.getID());
+
+    assert(found1 != nullptr);
+    assert(found2 == nullptr);
+    assert(found3 != nullptr);
+
+    assert(found1->getOriginalQuantity() == 10);
+    assert(found1->getRemainingQuantity() == 10);
+    assert(found3->getOriginalQuantity() == 6);
+    assert(found3->getRemainingQuantity() == 6);
+
+    assert(book.getBestBid() == found1);
+    assert(book.getBestAsk() == nullptr);
+
+    book.cancelOrder(order1.getID());
+
+    found1 = book.findOrder(order1.getID());
+
+    assert(found1 == nullptr);
+    assert(found3 != nullptr);
+
+    assert(book.getBestBid() == found3);
+
+    std::cout << "test CancelOrderPreservesOtherOrders(): PASSED\n";
+}
+
+void testCancelNonExistingOrder() {
+    OrderBook book;
+
+    bool exceptionThrown = false;
+
+    try {
+        book.cancelOrder(999);
+    } catch (const std::logic_error&) {
+        exceptionThrown = true;
+    }
+
+    assert(exceptionThrown);
+
+    assert(book.findOrder(999) == nullptr);
+
+    assert(book.getBestBid() == nullptr);
+    assert(book.getBestAsk() == nullptr);
+
+    std::cout << "test CancelNonExistingOrder(): PASSED\n";
+}
+
+void testCancelFilledOrder() {
+    Order order(5, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
+    OrderBook book;
+
+    book.insertOrder(order);
+
+    book.executeOrder(order.getID(), 10);
+
+    bool exceptionThrown = false;
+
+    try {
+        book.cancelOrder(order.getID());
+    } catch (const std::logic_error&) {
+        exceptionThrown = true;
+    }
+
+    assert(exceptionThrown);
+
+    assert(book.findOrder(order.getID()) == nullptr);
+
+    assert(book.getBestBid() == nullptr);
+    assert(book.getBestAsk() == nullptr);
+
+    std::cout << "test CancelFilledOrder(): PASSED\n";
 }
 
