@@ -1,8 +1,9 @@
-#include "OrderBook.cpp"
+#include "OrderBook.hpp"
 
 #include <cassert>
 #include <iostream>
 #include <optional>
+#include <stdexcept>
 
 // InsertOrder():
 void testInsertOrdersSamePriceFIFO();
