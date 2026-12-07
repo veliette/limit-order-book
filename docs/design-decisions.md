@@ -780,3 +780,102 @@ Tests should verify that:
 6. Partially executed resting orders preserve their FIFO position.
 
 Controlled failure simulation, such as fault injection, should be considered for testing exceptional scenarios like allocation failures.
+
+---
+
+## 049. Interrupted Order Preservation
+
+If a non-recoverable error occurs while processing an incoming order:
+
+- Previously committed Trades remain valid and are not rolled back.
+- The Trade currently being prepared is not committed.
+- The incoming order preserves its remaining quantity and execution history.
+- The order is not automatically canceled or inserted into the OrderBook.
+- The order is preserved in an interrupted state for later inspection and resumption.
+- No automatic re-matching takes place after the interruption.
+
+The MatchingEngine must retain enough information to recover the interrupted order even though `processOrder()` uses a local copy of the incoming order.
+
+---
+
+## 050. Interrupted Order Resumption
+
+An interrupted order can be resumed from its remaining quantity.
+
+- It keeps its original `OrderID`.
+- Its previously committed executions and Trade history remain unchanged.
+- It is not registered again in `knownOrderIDs`.
+- Resumption continues matching from the remaining quantity.
+- Resumption does not create a new order or erase previous execution history.
+
+The order must follow the normal matching rules for its original type and side.
+
+---
+
+## 051. Interrupted Order Recovery Ownership
+
+The MatchingEngine is solely responsible for managing interrupted orders and their recovery.
+
+It must provide a controlled way to resume an interrupted order, potentially through an interface such as:
+
+`resumeInterruptedOrder(OrderID id)`
+
+The recovery operation must verify that the requested order exists, is interrupted, and is not already being processed.
+
+No separate recovery manager is required.
+
+---
+
+## 052. Market Order Resumption Semantics
+
+An interrupted Market Order retains its original order type when resumed.
+
+- It attempts to match against currently available compatible liquidity.
+- It does not become a Limit Order.
+- It is not inserted into the OrderBook.
+- If processing completes normally and liquidity is insufficient, its remaining quantity is canceled.
+- If another non-recoverable error occurs, it remains interrupted with its remaining quantity preserved.
+
+Cancellation due to insufficient liquidity only occurs after a normal completion of the matching process, not merely because a technical interruption occurred.
+
+---
+
+## 053. Limit Order Resumption Semantics
+
+An interrupted Limit Order retains its original order type, side, limit price, and remaining quantity.
+
+When resumed:
+
+- It attempts to match against compatible available liquidity.
+- If processing completes normally with remaining quantity, it is inserted into the appropriate side of the OrderBook.
+- If another non-recoverable error occurs, it remains interrupted and is not inserted into the OrderBook.
+- Its previous executions and Trade history remain unchanged.
+
+---
+
+## 054. FIFO Priority Preservation During Resumption
+
+An interrupted Limit Order preserves its original FIFO priority.
+
+- Resuming an order does not assign it a new priority.
+- If the order is reinserted into the OrderBook, it must recover its original position relative to orders at the same price.
+- Orders arriving while it is interrupted must still be accepted and processed normally.
+- An interrupted order must never block the MatchingEngine from processing other incoming orders.
+- Reinsertion must use the preserved priority rather than blindly appending the order to the end of the price level.
+
+The system must preserve enough priority information to reconstruct the order's original FIFO position.
+
+---
+
+## 055. Repeated Interruption and Engine Availability
+
+If an interrupted order encounters another non-recoverable error during resumption:
+
+- It returns to the interrupted state.
+- Its remaining quantity, execution history, `OrderID`, and original FIFO priority remain preserved.
+- It is not canceled or automatically inserted into the OrderBook.
+- It may be resumed again later.
+- The MatchingEngine continues accepting and processing independent incoming orders while the order remains interrupted.
+- Recovery of one order must not block the processing of unrelated orders.
+
+The MatchingEngine must support repeated recovery attempts without losing the consistency of previously committed Trades or the order's preserved state.
