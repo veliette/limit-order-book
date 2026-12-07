@@ -488,3 +488,28 @@ The execution price follows the resting order's price (maker price).
 The candidate Trade stores the calculated values, which must be reused when updating both orders and recording the execution history.
 
 This ensures that the quantities recorded in the Trade match the quantities deducted from the participating orders.
+
+---
+
+### Decision 29 — Non-Throwing Commit Phase
+
+The transaction must perform all potentially throwing preparation operations before modifying the participating orders.
+
+The preparation phase includes:
+- Constructing the candidate Trade.
+- Preparing the order-to-trade index entries.
+- Reserving sufficient capacity in the required containers.
+- Validating both participating orders.
+- Preparing any required OrderBook removal operations.
+
+Once preparation succeeds, the commit phase should consist exclusively of operations that are guaranteed not to throw under the established invariants.
+
+These operations include:
+- Updating the remaining quantities and statuses of both orders.
+- Appending the Trade to the execution history.
+- Appending its TradeID to both order history vectors.
+- Removing fully filled orders from the OrderBook.
+
+If an operation cannot provide the required exception guarantee, its implementation must be redesigned or provided with an appropriate rollback mechanism.
+
+This approach minimizes the need for rollback by preventing failures after the transaction begins modifying the system state.
