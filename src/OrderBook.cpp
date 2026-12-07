@@ -3,36 +3,64 @@
 #include <cassert>
 #include <iterator>
 
-void insertIntoBook(std::map<Price, std::list<Order>>& book, std::unordered_map<OrderID, OrderLocation>& 
-    orderLookup, const Order& order) {
+void OrderBook::insertIntoBook(const Order& order) {
+    std::map<Price, std::list<Order>> *book = nullptr;
+
+    if (order.getSide() == Side::Buy)
+        book = &buyBook;
+    else
+        book = &sellBook;
+
+    if (orderLookup.find(order.getID()) != orderLookup.end())
+        throw std::invalid_argument("Invalid Order ID.");
 
     Price price = order.getPrice().value();
-    auto level = book.try_emplace(price).first;
-    level->second.push_back(order);
+    auto [level, levelCreated] = book->try_emplace(price);
 
+    try {
+        level->second.push_back(order);
+    } catch (...) {
+        if (levelCreated)
+            book->erase(price);
+
+        throw;
+    }
+    
     auto pos = std::prev(level->second.end());
-    OrderLocation& location = orderLookup[order.getID()];
 
-    location.side = order.getSide();
-    location.price = price;
-    location.position = pos;
+    bool result;
+
+    try {
+        result = orderLookup.emplace(order.getID(), OrderLocation{order.getSide(), price, pos}).second;
+    } catch (...) { 
+        level->second.erase(pos);
+
+        if (level->second.empty())
+            book->erase(price);
+
+        throw;
+    }
+
+    if (!result) {
+        level->second.erase(pos);
+
+        if (level->second.empty())
+            book->erase(price);
+
+        throw std::invalid_argument("Failed to register Order in orderLookup.");
+    }
 }
 
-void insertOrder(std::map<Price, std::list<Order>>& sellBook, std::map<Price, std::list<Order>>& buyBook, 
-    std::unordered_map<OrderID, OrderLocation>& orderLookup, const Order& order) {
-
+void OrderBook::insertOrder(const Order& order) {
     if (order.getType() == OrderType::Market || order.getStatus() == OrderStatus::Canceled)
         return;
     if (order.getStatus() == OrderStatus::Filled || order.getRemainingQuantity() <= 0)
         return;
 
-    if (order.getSide() == Side::Buy)
-        insertIntoBook(buyBook, orderLookup, order);
-    else if (order.getSide() == Side::Sell)
-        insertIntoBook(sellBook, orderLookup, order);
+    insertIntoBook(order);
 }
 
-Order *findOrder(const std::unordered_map<OrderID, OrderLocation>& orderLookup, OrderID id) {
+const Order *OrderBook::findOrder(OrderID id) const {
     auto it = orderLookup.find(id);
 
     if (it == orderLookup.end()) {
@@ -42,17 +70,14 @@ Order *findOrder(const std::unordered_map<OrderID, OrderLocation>& orderLookup, 
     return &(*it->second.position);
 }
 
-void removeOrder(std::map<Price, std::list<Order>>& sellBook, std::map<Price, std::list<Order>>& buyBook, 
-    std::unordered_map<OrderID, OrderLocation>& orderLookup, OrderID id) {
-
+void OrderBook::removeOrder(OrderID id) {
     auto it = orderLookup.find(id);
 
     if (it == orderLookup.end())
         return;
 
-    const OrderLocation& location = it->second;
-
-    std::map<Price, std::list<Order>>* book = nullptr;
+    const OrderBook::OrderLocation& location = it->second;
+    std::map<Price, std::list<Order>> *book = nullptr;
 
     if (location.side == Side::Buy)
         book = &buyBook;
@@ -60,8 +85,9 @@ void removeOrder(std::map<Price, std::list<Order>>& sellBook, std::map<Price, st
         book = &sellBook;
 
     auto level = book->find(location.price);
-    
-    assert(level != book->end());
+
+    if (level == book->end())
+        throw std::logic_error("Order lookup points to a missing price level.");
 
     level->second.erase(location.position);
 
@@ -69,4 +95,52 @@ void removeOrder(std::map<Price, std::list<Order>>& sellBook, std::map<Price, st
         book->erase(location.price);
 
     orderLookup.erase(it);
+}
+
+void OrderBook::removeOrderStrict(OrderID id) {
+    if (orderLookup.find(id) == orderLookup.end())
+        throw std::logic_error("Cannot remove a non-existing order.");
+
+    removeOrder(id);
+}
+
+const Order *OrderBook::getBestBid() const {
+    if (buyBook.empty())
+        return nullptr;
+
+    return &buyBook.rbegin()->second.front();
+}
+
+const Order *OrderBook::getBestAsk() const {
+    if (sellBook.empty())
+        return nullptr;
+
+    return &sellBook.begin()->second.front();
+}
+
+void OrderBook::executeOrder(OrderID id, Quantity quantity) {
+    auto it = orderLookup.find(id);
+
+    if (it == orderLookup.end())
+        throw std::logic_error("Order cannot be found in Order Lookup.");
+
+    Order& order = *it->second.position;
+
+    order.execute(quantity);
+
+    if (order.getStatus() == OrderStatus::Filled)
+        removeOrderStrict(id);
+}
+
+void OrderBook::cancelOrder(OrderID id) {
+    auto it = orderLookup.find(id);
+
+    if (it == orderLookup.end())
+        throw std::logic_error("Order cannot be found in Order Lookup.");
+
+    Order& order = *it->second.position;
+
+    order.cancel();
+
+    removeOrderStrict(id);
 }
