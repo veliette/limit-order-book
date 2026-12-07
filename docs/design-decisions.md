@@ -366,3 +366,125 @@ The MatchingEngine maintains a reference to an existing `OrderBook`.
 Copying the engine could create ambiguity regarding the relationship between the copied engine, the referenced OrderBook, and the stored Trade history.
 
 Disabling copying makes the ownership and reference relationship explicit and avoids unintended duplication of the engine's state.
+
+---
+
+## Execution History
+
+---
+
+### Decision 021 — Prepare-Before-Commit Strategy
+
+Each trade execution must follow a preparation phase before modifying the state of the system.
+
+The preparation phase includes:
+- Identifying the participating orders.
+- Calculating the execution price and quantity.
+- Constructing the candidate Trade.
+- Preparing the required history entries.
+- Reserving the necessary memory.
+- Preparing the removal of orders that may become fully filled.
+
+Only after preparation succeeds can the execution be committed.
+
+This approach minimizes the possibility of failures after modifying the state of the orders.
+
+---
+
+### Decision 022 — Prepare Order-to-Trade Index Entries Before Execution
+
+The `orderTradeIndex` entries for both participating orders must be prepared before executing a trade.
+
+If an order does not have an existing entry, one must be created during preparation.
+
+Both vectors must have enough capacity to store the new `TradeID`.
+
+If preparation fails, newly created empty entries must be cleaned up, and neither order may be modified.
+
+### Decision 023 — Reserve Trade History Capacity Before Commit
+
+---
+
+The `trades` vector must reserve sufficient capacity before committing an execution.
+
+The next `TradeID` is calculated using the current vector size:
+
+```cpp
+TradeID nextTradeID = trades.size();
+```
+
+The Trade is appended only after the execution has been successfully committed.
+
+This prevents unconfirmed Trades from appearing in the execution history and preserves the relationship between a Trade and its vector index.
+
+### Decision 024 — Separate Order Execution from Order Removal
+
+Order execution and removal from the OrderBook must be separate operations.
+
+Executing an order updates its remaining quantity and status. Removing an order deletes it from the OrderBook's internal structures.
+
+MatchingEngine coordinates when these operations are committed, while OrderBook remains responsible for managing its internal containers and indexes.
+
+This separation allows the engine to control the transaction without losing control of fully filled orders prematurely.
+
+### Decision 025 — Joint Execution of Both Participating Orders
+
+---
+
+A Trade involves two orders: the incoming order and the resting order.
+
+MatchingEngine must coordinate their execution as one logical operation.
+
+Neither order may be left modified if the other cannot complete the same execution.
+
+The incoming order continues to be processed through a local copy, preserving the original input order.
+
+---
+
+### Decision 026 — Separate Execution Validation from Modification
+
+The Order class must provide two distinct operations:
+
+```cpp
+bool canExecute(Quantity quantity) const;
+
+void execute(Quantity quantity);
+```
+
+- `canExecute()` validates whether an execution is possible without modifying the order.
+- `execute()` performs the actual quantity and status updates.
+
+MatchingEngine must validate both participating orders before committing either modification.
+
+The `execute()` method must retain its own validation to preserve Order invariants independently of its caller.
+
+---
+
+### Decision 027 — Validation Rules for canExecute()
+
+`canExecute()` returns `false` when:
+
+- The requested quantity is zero or negative.
+- The requested quantity exceeds the remaining quantity.
+- The order is already Filled.
+- The order is Canceled.
+
+It returns `true` only when the requested execution is valid.
+
+This method must never modify the order.
+
+### Decision 028 — Calculate Trade Data Once During Preparation
+
+The execution quantity and price must be calculated once during the preparation phase.
+
+The execution quantity is:
+
+```cpp
+trade = min(incoming, resting)
+```
+
+The execution price follows the resting order's price (maker price).
+
+The candidate Trade stores the calculated values, which must be reused when updating both orders and recording the execution history.
+
+This ensures that the quantities recorded in the Trade match the quantities deducted from the participating orders.
