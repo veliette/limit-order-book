@@ -6,102 +6,131 @@ Limit Order Book Simulator
 
 ## Description
 
-A simplified limit order book and matching engine implemented in C++17.
+A simplified Limit Order Book and Matching Engine implemented in C++17.
 
-The project aims to simulate how buy and sell orders interact in a financial market, focusing on order representation, book organization, price-time priority, and order execution.
+The project simulates how buy and sell orders interact in a financial market, focusing on order representation, order book organization, price-time priority, order matching, and trade execution.
+
+It models the core mechanics of an electronic trading system through modular components and standard C++ data structures.
 
 ## Main Objective
 
-Design and implement a limit order book and matching engine capable of managing incoming orders, matching compatible orders, tracking executions, and maintaining an organized order book.
+Design and implement a Limit Order Book and Matching Engine capable of managing incoming orders, matching compatible orders, recording executions, and maintaining an organized order book.
 
-The project emphasizes software architecture, data structures, correctness, testing, and performance-oriented C++ development.
+The project emphasizes software architecture, data structure selection, correctness, testing, and performance-oriented C++ development.
 
 ## Learning Objectives
 
 - Understand the basic mechanics of financial markets.
-- Learn how limit order books work.
+- Learn how Limit Order Books work.
 - Implement price-time priority.
 - Practice data structures and algorithms in C++.
-- Understand order execution and partial fills.
+- Understand order execution, partial fills, and trade generation.
 - Analyze the performance of data structures and algorithms.
 - Develop software testing, documentation, and engineering skills.
 
-## Initial Scope
+## Project Scope
 
-The initial version focuses on:
+The simulator currently focuses on:
 
-- Buy and sell orders.
-- Limit and market order representation.
-- Order book organization.
-- Price-time priority.
-- Order matching.
+- Buy and Sell order representation.
+- Limit and Market order types.
+- Order validation and lifecycle management.
+- Order Book organization by price level.
+- FIFO priority within each price level.
+- Order insertion, lookup, and removal.
+- Best bid and best ask retrieval.
+- Price-time priority during order matching.
 - Partial and full executions.
 - Order cancellation.
-- Best bid and best ask tracking.
+- Trade generation and execution records.
+- Handling of residual quantities from incoming orders.
 
 ## Out of Scope
 
-The initial version will not include:
+The project does not currently include:
 
 - Real financial transactions.
 - Real exchange connectivity.
 - External market data APIs.
 - Real-money trading.
+- Production-grade exchange infrastructure.
 
 ## Current Development Status
 
-The project has completed its foundational order representation and OrderBook implementation. Development is moving toward the MatchingEngine component.
+The foundational order representation, OrderBook, Trade, and MatchingEngine components have been implemented and tested independently.
+
+Development is moving toward further integration, expanded market simulation, and performance analysis.
 
 ### Implemented
 
 **Order**
+
 - Order representation using encapsulated fields.
-- Limit and market order types.
-- Order validation and lifecycle management.
+- Limit and Market order types.
+- Buy and Sell sides.
+- Constructor validation.
+- Order lifecycle management.
 - Partial and full execution state transitions.
 - Order cancellation.
-- Unit tests.
+- Unit tests covering construction, validation, execution, and cancellation.
 
 **OrderBook**
+
 - Separate buy and sell books.
-- Price-level organization using `std::map`.
-- FIFO order storage using `std::list`.
-- Order lookup using `std::unordered_map`.
+- Price-level organization using `std::map<Price, std::list<Order>>`.
+- FIFO order storage using `std::list<Order>`.
+- Order lookup using `std::unordered_map<OrderID, OrderLocation>`.
 - Order insertion and lookup.
-- Order removal and empty price-level cleanup.
+- Order removal and automatic empty price-level cleanup.
 - Best bid and best ask retrieval.
-- Partial and full order execution.
+- Partial and full execution of resting orders.
 - Order cancellation.
-- Strict internal removal and invariant validation.
+- Internal order removal and location management.
 - Unit tests covering insertion, lookup, removal, execution, and cancellation.
+
+**Trade**
+
+- Representation of individual executed transactions.
+- Buy and Sell order identification.
+- Execution price and quantity.
+- Execution timestamp.
+- Constructor validation.
+- Unit tests covering trade construction and attribute validation.
+
+**MatchingEngine**
+
+- Processing of incoming Limit and Market orders.
+- Matching of compatible Buy and Sell orders.
+- Price-time priority.
+- FIFO execution within price levels.
+- Partial and full executions.
+- Execution at the resting order's price.
+- Handling of incoming orders that cannot be fully executed.
+- Management of residual Limit order quantities.
+- Cancellation of unfilled Market order quantities.
+- Generation and chronological storage of Trade records.
+- Unit tests covering matching behavior, execution priority, partial fills, and multiple price levels.
 
 ### Planned
 
-**MatchingEngine**
-- Processing incoming orders.
-- Matching compatible buy and sell orders.
-- Enforcing price-time priority during matching.
-- Handling partial and full executions.
-- Managing residual limit order quantities.
-- Handling market orders and insufficient liquidity.
-
-**Trade**
-- Representing individual executions.
-- Recording execution price and quantity.
-- Connecting executed trades with their corresponding orders.
-
 **Further Development**
+
+- Extended trade history and order-to-trade references.
+- Market depth representation and visualization.
+- Multi-order market simulation.
 - Performance analysis and benchmarking.
-- Additional testing and validation.
-- Documentation improvements.
+- Additional integration tests.
+- Further architectural and performance improvements.
 
 ## Architecture and Responsibilities
 
-The project is organized around separate components with distinct responsibilities:
+The project is organized around four main components with distinct responsibilities:
 
-- **Order:** represents an individual order and manages its own state and lifecycle.
-- **OrderBook:** stores active limit orders, organizes them by price and time priority, and manages their insertion, lookup, execution, and cancellation.
-- **MatchingEngine:** will process incoming orders and coordinate their execution against the available liquidity in the OrderBook.
-- **Trade:** will represent the executions resulting from the matching process.
+- **Order:** represents an individual order and manages its own attributes, execution state, and lifecycle.
+- **OrderBook:** stores active resting limit orders, organizes them by side and price level, and manages their insertion, lookup, execution, and cancellation.
+- **MatchingEngine:** processes incoming orders, identifies compatible resting orders, coordinates executions, and generates Trade records.
+- **Trade:** represents an individual execution between a buy order and a sell order, recording the corresponding order IDs, execution price, quantity, and timestamp.
 
-This separation aims to keep the system modular and make each component independently understandable and testable.
+The MatchingEngine interacts with the OrderBook to identify and execute compatible orders. Each successful execution generates a Trade, which is stored by the MatchingEngine in chronological order.
+
+This separation keeps order representation, book management, matching logic, and execution records modular and independently testable.
