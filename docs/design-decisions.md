@@ -491,7 +491,7 @@ This ensures that the quantities recorded in the Trade match the quantities dedu
 
 ---
 
-### Decision 29 — Non-Throwing Commit Phase
+### Decision 029 — Non-Throwing Commit Phase
 
 The transaction must perform all potentially throwing preparation operations before modifying the participating orders.
 
@@ -513,3 +513,283 @@ These operations include:
 If an operation cannot provide the required exception guarantee, its implementation must be redesigned or provided with an appropriate rollback mechanism.
 
 This approach minimizes the need for rollback by preventing failures after the transaction begins modifying the system state.
+
+---
+
+## Execution History — Transaction Safety and Integrity
+
+### 029. Non-Throwing Commit Phase
+
+The transaction follows a two-phase strategy:
+
+1. **Preparation:** Perform all potentially throwing operations before modifying the participating orders.
+2. **Commit:** Apply the prepared changes to the actual state.
+
+The commit phase should consist only of operations that are guaranteed not to throw under the established invariants.
+
+If an operation cannot provide the required exception guarantee, it must be redesigned or supported by an explicit recovery mechanism.
+
+The objective is to prevent partial Trade execution rather than relying primarily on rollback.
+
+---
+
+### 030. Temporary Copies for Transaction Preparation
+
+Temporary copies may be used during preparation to calculate and validate the expected resulting state without modifying the original orders.
+
+The preparation phase calculates the expected remaining quantities and statuses of both participating orders.
+
+The original orders remain unchanged until commit.
+
+Temporary copies are preparation tools only. They must not replace the original orders indiscriminately, since the OrderBook maintains references and iterators associated with its stored orders.
+
+---
+
+### 031. Safe Order Removal During Commit
+
+OrderBook already handles order removal, empty price-level cleanup, and updates to its internal order index.
+
+This functionality must be reviewed and adapted to guarantee safe removal during the transaction commit phase.
+
+The implementation must ensure that:
+
+- All required order information is captured before removal.
+- Iterators and pointers are never accessed after becoming invalid.
+- The order list, price-level map, and internal order index remain consistent.
+- Removal does not require new memory allocations.
+
+Order removal remains the responsibility of OrderBook.
+
+---
+
+### 032. Cleanup of Empty Index Entries
+
+Every entry in `orderTradeIndex` must contain at least one TradeID.
+
+If preparation creates new entries and subsequently fails, those entries must be removed.
+
+Pre-existing entries must never be removed during cleanup.
+
+This preserves the invariant that the index contains only actual execution relationships.
+
+---
+
+### 033. Order Acceptance Semantics
+
+An order is considered accepted when:
+
+1. It passes the initial validation.
+2. Its OrderID is successfully registered in `knownOrderIDs`.
+
+Once accepted, its OrderID remains permanently reserved, even if processing later fails.
+
+Order acceptance does not imply successful execution.
+
+---
+
+### 034. Error Handling and Recovery Policy
+
+Errors are divided into two categories:
+
+**Recoverable errors:**
+- The failed preparation is cleaned up.
+- No participating order is modified.
+- Processing may continue with the next matching attempt, provided the engine's state remains consistent.
+
+**Non-recoverable errors:**
+- The current `processOrder()` operation is interrupted.
+- Any incomplete modifications belonging to the current Trade must be reverted if necessary.
+- The exception is propagated.
+
+Previously committed Trades remain valid and are not rolled back.
+
+---
+
+### 035. Recoverable Error Classification
+
+Not every exception is considered recoverable.
+
+A failure may be treated as recoverable only when the engine can establish that the failed operation did not compromise its invariants.
+
+Examples of non-recoverable failures include:
+
+- Memory allocation failures such as `std::bad_alloc`.
+- Internal index inconsistencies.
+- Violations of established invariants.
+
+The implementation must not catch arbitrary exceptions and continue processing without verifying the resulting state.
+
+---
+
+### 036. Preparation Resource Tracking and Cleanup
+
+Each Trade preparation must track the resources and index entries it creates.
+
+If preparation fails:
+
+- Newly created index entries are removed.
+- Pre-existing entries remain untouched.
+- Reserved vector capacity does not need to be released.
+
+Reserved capacity changes the internal storage capacity, not the logical contents of the history. It may be reused by subsequent operations.
+
+---
+
+### 037. TradePreparation Structure
+
+A private auxiliary structure named `TradePreparation` will represent the temporary state required for one Trade transaction.
+
+It exists only during the preparation and commit process.
+
+Its purpose is to organize the information needed to validate and execute a Trade without modifying the actual state prematurely.
+
+---
+
+### 038. Transaction Management Ownership
+
+All Trade transaction management belongs to MatchingEngine.
+
+MatchingEngine is responsible for:
+
+- Preparing Trades.
+- Validating participating orders.
+- Reserving required resources.
+- Committing executions.
+- Updating execution history and indexes.
+- Cleaning up failed preparations.
+- Managing transaction errors.
+
+TradePreparation is only an auxiliary structure. It does not introduce a separate transaction-management class.
+
+OrderBook remains responsible for managing its internal order structures.
+
+---
+
+### 039. TradePreparation Data Scope
+
+TradePreparation stores only the information required to prepare, validate, and commit a Trade.
+
+Its data includes:
+
+1. The candidate Trade.
+2. Buyer and seller OrderIDs.
+3. The execution quantity.
+4. Expected remaining quantities for both orders.
+5. Expected order statuses after execution.
+6. The candidate TradeID.
+7. Information about newly created index entries that must be cleaned up if preparation fails.
+8. Information required to remove fully executed resting orders.
+
+It must not become a second representation of the participating orders.
+
+---
+
+### 040. TradeID Assignment During Preparation
+
+TradeID is calculated during preparation using:
+
+`trades.size()`
+
+This value is only a candidate ID until the Trade is successfully committed.
+
+If preparation fails, the candidate ID is never used and may be assigned to the next preparation.
+
+This preserves consecutive TradeIDs without requiring an additional counter.
+
+---
+
+### 041. TradeID Stability During Transaction
+
+No other operation may modify `trades` between preparation and commit.
+
+MatchingEngine processes orders sequentially, and the Trade history is modified only when a Trade is recorded.
+
+Therefore, the candidate TradeID remains valid throughout the transaction.
+
+---
+
+### 042. Orders Without Executions
+
+An order that produces no Trades does not receive an entry in `orderTradeIndex`.
+
+`getTradesForOrder()` returns `std::nullopt` when no execution history exists for the requested OrderID.
+
+The order's ID remains reserved in `knownOrderIDs`, regardless of whether it generated executions.
+
+---
+
+### 043. Trade History Consistency Invariants
+
+Every committed Trade must satisfy the following invariants:
+
+1. It appears exactly once in `trades`.
+2. Its TradeID appears in the buyer's execution index.
+3. The same TradeID appears in the seller's execution index.
+4. Neither index contains duplicate references to that Trade.
+5. Both indexes reference the same valid Trade.
+
+These invariants must be verified through automated tests.
+
+---
+
+### 044. Append-Only and Read-Only Trade History
+
+The public interface must not allow existing Trade history to be modified.
+
+The history follows an append-only model:
+
+- Trades cannot be deleted.
+- Existing Trades cannot be modified.
+- Trades cannot be reordered.
+- Execution indexes can only grow.
+- Queries provide read-only access to historical information.
+
+This preserves the integrity of the execution record.
+
+---
+
+### 045. Invalid TradeID Query Handling
+
+`getTradeByID()` returns `nullptr` when the requested TradeID is outside the valid range of the Trade history.
+
+An invalid query does not throw an exception or modify the engine's state.
+
+---
+
+### 046. Unknown Order History Query
+
+`getTradesForOrder()` returns `std::nullopt` when the requested OrderID has no entry in `orderTradeIndex`.
+
+This applies equally to:
+
+- Orders that were never accepted.
+- Orders that were accepted but generated no executions.
+
+The query only retrieves execution relationships. It does not inspect `knownOrderIDs`.
+
+---
+
+### 047. Chronological Ordering Clarification
+
+The chronological order of the execution history is defined by Trade commit order, not necessarily by timestamp comparison.
+
+Since Trades are appended to `trades`, and their IDs are appended to each participating order's index, chronological ordering is preserved naturally.
+
+This clarifies the existing chronological-order decisions without introducing a separate ordering mechanism.
+
+---
+
+### 048. Transaction Integrity Testing
+
+The testing plan must include transaction failure and consistency scenarios.
+
+Tests should verify that:
+
+1. Failed index preparation does not leave empty entries.
+2. Failed Trade preparation does not modify participating orders.
+3. Previously committed Trades remain intact if a later preparation fails.
+4. Successful commits update both participating order indexes.
+5. Fully executed resting orders are correctly removed from OrderBook.
+6. Partially executed resting orders preserve their FIFO position.
+
+Controlled failure simulation, such as fault injection, should be considered for testing exceptional scenarios like allocation failures.
