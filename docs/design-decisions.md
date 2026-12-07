@@ -371,8 +371,6 @@ Disabling copying makes the ownership and reference relationship explicit and av
 
 ## Execution History
 
----
-
 ### Decision 021 — Prepare-Before-Commit Strategy
 
 Each trade execution must follow a preparation phase before modifying the state of the system.
@@ -401,9 +399,9 @@ Both vectors must have enough capacity to store the new `TradeID`.
 
 If preparation fails, newly created empty entries must be cleaned up, and neither order may be modified.
 
-### Decision 023 — Reserve Trade History Capacity Before Commit
-
 ---
+
+### Decision 023 — Reserve Trade History Capacity Before Commit
 
 The `trades` vector must reserve sufficient capacity before committing an execution.
 
@@ -417,6 +415,8 @@ The Trade is appended only after the execution has been successfully committed.
 
 This prevents unconfirmed Trades from appearing in the execution history and preserves the relationship between a Trade and its vector index.
 
+---
+
 ### Decision 024 — Separate Order Execution from Order Removal
 
 Order execution and removal from the OrderBook must be separate operations.
@@ -427,9 +427,9 @@ MatchingEngine coordinates when these operations are committed, while OrderBook 
 
 This separation allows the engine to control the transaction without losing control of fully filled orders prematurely.
 
-### Decision 025 — Joint Execution of Both Participating Orders
-
 ---
+
+### Decision 025 — Joint Execution of Both Participating Orders
 
 A Trade involves two orders: the incoming order and the resting order.
 
