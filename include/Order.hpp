@@ -102,12 +102,11 @@ public:
             remainingQuantity -= quantity;
         else
             throw std::invalid_argument("Cannot execute a not-valid quantity.");
+        
         if (remainingQuantity == 0)
             status = OrderStatus::Filled;
-        else if (status == OrderStatus::Original)
-            status = OrderStatus::PartiallyFilled;
         else
-            throw std::invalid_argument("Invalid Quantity.");
+            status = OrderStatus::PartiallyFilled;
     }
 
     void cancel() {
