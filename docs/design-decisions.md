@@ -98,6 +98,8 @@ Orders at the same price must preserve time priority: the order that arrived fir
 
 A linked list also allows removal of a known order through its iterator without shifting the remaining elements.
 
+FIFO priority is maintained through the insertion order of the list rather than by comparing order timestamps.
+
 ---
 
 ### Decision 007 — Order Lookup Index
@@ -197,4 +199,170 @@ This also means that changes to the original object do not automatically affect 
 
 ### Decision 012 — Removing Completed and Canceled Orders
 
-**
+**Decision:**
+
+Automatically remove fully executed and canceled orders from the active OrderBook.
+
+**Reason:**
+
+The OrderBook is responsible for maintaining active resting orders.
+
+An order that has been fully executed or canceled should no longer occupy a price level or remain in the active order lookup index.
+
+Removing these orders also allows empty price levels to be cleaned up automatically.
+
+The execution and cancellation operations therefore update both the order state and the book's internal structures.
+
+---
+
+### Decision 013 — Separation of Matching Responsibilities
+
+**Decision:**
+
+Implement the matching process in a dedicated `MatchingEngine` class rather than placing matching logic directly inside `OrderBook`.
+
+**Reason:**
+
+The OrderBook and MatchingEngine have different responsibilities.
+
+- `OrderBook` stores and manages resting orders.
+- `MatchingEngine` processes incoming orders and coordinates their execution against the available liquidity.
+
+This separation prevents the OrderBook from becoming responsible for the complete trading process and keeps the matching algorithm independent from the underlying storage implementation.
+
+---
+
+### Decision 014 — Price-Time Priority During Matching
+
+**Decision:**
+
+Apply price-time priority when matching incoming orders against resting orders.
+
+**Reason:**
+
+The best available price must be matched first.
+
+For incoming Buy orders, the lowest compatible Sell price has priority.
+
+For incoming Sell orders, the highest compatible Buy price has priority.
+
+When multiple resting orders have the same price, FIFO order is preserved through the insertion order of the corresponding `std::list<Order>`.
+
+This combines the price ordering maintained by `std::map` with the time priority maintained by `std::list`.
+
+---
+
+### Decision 015 — Execution at the Resting Order's Price
+
+**Decision:**
+
+Execute each match at the price of the resting order rather than the incoming order.
+
+**Reason:**
+
+The resting order was already present in the OrderBook when the incoming order arrived.
+
+Using the resting order's price preserves the price priority established by the existing book and determines a consistent execution price for each Trade.
+
+For example, if a resting Sell order has a price of 100 and an incoming Buy Limit order has a maximum price of 110, the execution occurs at 100.
+
+---
+
+### Decision 016 — Incoming Order Isolation
+
+**Decision:**
+
+Process incoming orders using a local copy of the provided `Order` object.
+
+The `processOrder()` method receives the incoming order as a constant reference and creates a local copy for execution.
+
+**Reason:**
+
+The MatchingEngine must be able to update the incoming order's remaining quantity and execution status without modifying the original object supplied by the caller.
+
+This keeps the processing operation independent from the external object's state and lifetime.
+
+It also ensures that the original order remains unchanged after processing.
+
+---
+
+### Decision 017 — Handling Residual Incoming Quantities
+
+**Decision:**
+
+Handle remaining quantities differently depending on the incoming order type.
+
+- A partially executed Limit order is inserted into the OrderBook with its remaining quantity.
+- An unfilled or partially filled Market order is not inserted into the OrderBook. Its remaining quantity is canceled.
+
+**Reason:**
+
+A Limit order specifies a price constraint and can remain active in the market when immediate execution is not possible.
+
+A Market order does not specify a limit price and is intended to execute against currently available liquidity.
+
+Placing an unexecuted Market order into the resting book would change its intended execution behavior.
+
+This distinction ensures that each order type follows its corresponding execution rules.
+
+---
+
+### Decision 018 — Separate Trade Representation
+
+**Decision:**
+
+Represent each successful execution using a dedicated `Trade` class.
+
+Each Trade stores:
+
+- The Buy order ID.
+- The Sell order ID.
+- The execution price.
+- The executed quantity.
+- The execution timestamp.
+
+**Reason:**
+
+An Order represents an instruction to buy or sell, while a Trade represents an execution that has already occurred.
+
+Keeping these concepts separate avoids mixing order lifecycle information with transaction records.
+
+A single incoming order can match against multiple resting orders. Each individual match therefore generates a separate Trade record.
+
+---
+
+### Decision 019 — MatchingEngine Maintains Trade History
+
+**Decision:**
+
+Store generated Trade records in a `std::vector<Trade>` owned by the MatchingEngine.
+
+Expose the records through a getter that returns a constant reference to the vector.
+
+**Reason:**
+
+The MatchingEngine must retain the executions generated during its lifetime.
+
+A vector provides a straightforward way to append Trade records in chronological order and access them later.
+
+Returning a constant reference avoids copying the entire collection and prevents external components from modifying the stored Trade records through the getter.
+
+This implementation maintains execution records in memory for the lifetime of the MatchingEngine instance.
+
+Extended historical storage and persistent trade records are outside the current implementation scope.
+
+---
+
+### Decision 020 — Non-Copyable MatchingEngine
+
+**Decision:**
+
+Disable copy construction and copy assignment for `MatchingEngine`.
+
+**Reason:**
+
+The MatchingEngine maintains a reference to an existing `OrderBook`.
+
+Copying the engine could create ambiguity regarding the relationship between the copied engine, the referenced OrderBook, and the stored Trade history.
+
+Disabling copying makes the ownership and reference relationship explicit and avoids unintended duplication of the engine's state.
