@@ -1,25 +1,28 @@
 # Limit Order Book Simulator
 
-A C++17 project that simulates the core mechanics of a financial Limit Order Book, focusing on order management, price-time priority, and trade execution.
+A C++17 project that simulates the core mechanics of a financial Limit Order Book, focusing on order management, price-time priority, order matching, and trade execution.
 
-The goal of this project is to understand and implement the fundamental data structures and algorithms behind an electronic trading system.
+The goal of this project is to understand and implement the fundamental data structures, algorithms, and architectural principles behind an electronic trading system.
 
 ## Project Overview
 
-A Limit Order Book organizes buy and sell orders according to their prices and arrival priority.
+A Limit Order Book organizes buy and sell orders according to their prices and arrival priority. Incoming orders are processed by a Matching Engine, which identifies compatible resting orders and generates trades whenever an execution is possible.
 
-This simulator aims to implement:
+This simulator currently implements:
 
 - Limit and Market orders.
 - Buy and Sell sides.
+- Order validation and state management.
 - Price-time priority.
+- FIFO order execution within each price level.
+- Order insertion, lookup, and removal.
 - Order matching and trade execution.
-- Partial fills and order cancellation.
-- Best bid and ask tracking.
-- Order book depth.
-- Trade history and execution records.
+- Partial and complete order fills.
+- Order cancellation.
+- Trade generation and historical storage.
+- Execution at the resting order's price.
 
-The system is being developed incrementally, with an emphasis on data structure selection, correctness, testing, and performance.
+The system is being developed incrementally, with an emphasis on data structure selection, correctness, modular architecture, testing, and performance.
 
 ## Current Development Status
 
@@ -27,41 +30,83 @@ The system is being developed incrementally, with an emphasis on data structure 
 
 ### Implemented
 
-- **Order representation**
-  - Order identification, side, type, price, quantity, and timestamp.
-  - Constructor validation.
-  - Order state management.
-  - Partial and complete execution.
-  - Order cancellation.
-  - Exception handling for invalid operations.
+**Order Representation**
 
-- **Order unit tests**
-  - 17 tests passing.
-  - Constructor validation.
-  - Execution and cancellation behavior.
-  - Invalid quantities and state transitions.
- 
-- **Order Book implementation**
-  - Price-level organization using std::map<Price, std::list<Order>>.
-  - FIFO order storage within each price level.
-  - Order lookup using std::unordered_map<OrderID, OrderLocation>.
-  - Order insertion, lookup, and removal.
-  - Automatic removal of empty price levels.
+- Order identification, side, type, price, quantity, and timestamp.
+- Constructor validation.
+- Order state management.
+- Partial and complete execution.
+- Order cancellation.
+- Exception handling for invalid operations.
 
-- **Order Book unit tests**
-  - 14 tests passing.
-  - Insertion at same and different price levels.
-  - Buy and Sell side handling.
-  - Invalid order rejection.
-  - Order lookup.
-  - Order removal, including empty price levels.
+**Order Unit Tests**
+
+- 17 tests passing.
+- Constructor validation.
+- Execution and cancellation behavior.
+- Invalid quantities and state transitions.
+
+**Order Book Implementation**
+
+- Price-level organization using `std::map<Price, std::list<Order>>`.
+- FIFO order storage within each price level.
+- Order lookup using `std::unordered_map<OrderID, OrderLocation>`.
+- Order insertion, lookup, and removal.
+- Automatic removal of empty price levels.
+- Execution and cancellation of resting orders.
+- Best bid and best ask access.
+
+**Order Book Unit Tests**
+
+- 14 tests passing.
+- Insertion at same and different price levels.
+- Buy and Sell side handling.
+- Invalid order rejection.
+- Order lookup.
+- Order removal, including empty price levels.
+
+**Trade Representation**
+
+- Trade identification through the corresponding buy and sell order IDs.
+- Execution price and quantity.
+- Execution timestamp.
+- Constructor validation.
+
+**Trade Unit Tests**
+
+- Trade construction and validation.
+- Verification of trade attributes.
+- Rejection of invalid trade data.
+
+**Matching Engine Implementation**
+
+- Processing of incoming Limit and Market orders.
+- Matching of compatible Buy and Sell orders.
+- Price-time priority.
+- FIFO execution within price levels.
+- Partial and complete fills.
+- Execution at the resting order's price.
+- Generation and chronological storage of trades.
+- Handling of incoming orders that cannot be fully executed.
+- Separation between incoming order processing and resting order management.
+
+**Matching Engine Unit Tests**
+
+- Validation of incoming orders.
+- Buy and Sell matching behavior.
+- Limit and Market order execution.
+- Price priority and FIFO behavior.
+- Partial and complete executions.
+- Matching across multiple price levels.
+- Handling of orders that cannot be matched.
 
 ### Planned
 
-- Matching Engine.
-- Trade records and execution history.
-- Best bid/ask and market depth.
-- Simulation, benchmarking, and performance analysis.
+- Market depth representation and visualization.
+- Extended execution history and order-to-trade references.
+- Simulation of multiple incoming orders.
+- Benchmarking and performance analysis.
+- Further architectural and performance improvements.
 
 ## Design Decisions
 
@@ -75,32 +120,50 @@ The project follows these architectural principles:
 - FIFO priority within each price level using `std::list<Order>`.
 - `std::unordered_map<OrderID, OrderLocation>` to enable efficient order lookup and direct removal.
 - Stable list iterators to locate and remove orders without searching through entire price levels.
-- Separation of order management and matching responsibilities.
-- Incremental implementation supported by unit tests.
+- Separation of order management, matching, and trade representation responsibilities.
+- Price-time priority when matching compatible orders.
+- Execution at the resting order's price.
+- Incremental implementation supported by independent unit test suites.
+
+Further details are available in [Design Decisions](docs/design-decisions.md).
+
+## Architecture
+
+The project is organized around four main components:
+
+- **Order:** Represents an individual buy or sell order and manages its execution state.
+- **OrderBook:** Stores and manages resting orders, organized by side and price level.
+- **MatchingEngine:** Processes incoming orders, identifies compatible resting orders, and coordinates executions.
+- **Trade:** Represents an executed transaction between a buy order and a sell order.
+
+The Matching Engine interacts with the Order Book to execute compatible orders and stores the resulting Trade records.
 
 ## Project Structure
 
 ```text
 limit-order-book/
 ├── docs/
-│   └── design-decisions.md
-│   └── financial-concepts.md
-│   └── order-representation.md
+│   ├── design-decisions.md
+│   ├── financial-concepts.md
+│   ├── order-representation.md
 │   └── project-overview.md
 ├── include/
-│   └── Order.hpp
-│   └── OrderBook.hpp
+│   ├── Order.hpp
+│   ├── OrderBook.hpp
+│   ├── Trade.hpp
+│   └── MatchingEngine.hpp
 ├── src/
-│   └── OrderBook.cpp
+│   ├── OrderBook.cpp
+│   └── MatchingEngine.cpp
 ├── tests/
-│   └── OrderTests.cpp
-│   └── OrderBookTests.cpp
+│   ├── OrderTests.cpp
+│   ├── OrderBookTests.cpp
+│   ├── TradeTests.cpp
+│   └── MatchingEngineTests.cpp
 ├── .gitignore
 ├── LICENSE
 └── README.md
 ```
-
-The structure will evolve as additional components are implemented.
 
 ## Documentation
 
@@ -115,38 +178,61 @@ The structure will evolve as additional components are implemented.
 
 - C++17-compatible compiler.
 - GCC or another compatible C++ compiler.
+- Standard C++ library.
 
-### Compile the Order tests
+No external testing framework is required.
 
-From the project root:
+### Compilation
+
+The project currently uses independent test executables. Each test suite should be compiled and executed separately.
+
+Run the following commands from the project root directory.
+
+**1. Order Tests**
 
 ```bash
-g++ -std=c++17 -Wall -Wextra -Wpedantic -Iinclude tests/OrderTests.cpp -o OrderTests
+g++ -std=c++17 OrderTests.cpp -o OrderTests.exe
 ```
 
-### Compile the OrderBook tests
-
-From the project root:
+**2. Order Book Tests**
 
 ```bash
-g++ -std=c++17 -Wall -Wextra -Wpedantic -Iinclude tests/OrderBookTests.cpp -o OrderBookTests
+g++ -std=c++17 OrderBookTests.cpp OrderBook.cpp -o OrderBookTests.exe
 ```
 
-### Run the tests
+**3. Trade Tests**
+
+```bash
+g++ -std=c++17 TradeTests.cpp -o TradeTests.exe
+```
+
+**4. Matching Engine Tests**
+
+```bash
+g++ -std=c++17 MatchingEngineTests.cpp MatchingEngine.cpp OrderBook.cpp -o MatchingEngineTests.exe
+```
+
+### Running the Tests
 
 On Windows PowerShell:
 
 ```powershell
 .\OrderTests.exe
+.\OrderBookTests.exe
+.\TradeTests.exe
+.\MatchingEngineTests.exe
 ```
 
-On Linux/macOS:
+On Linux/macOS, compile the executables without the `.exe` extension and run:
 
 ```bash
 ./OrderTests
+./OrderBookTests
+./TradeTests
+./MatchingEngineTests
 ```
 
-The current test suite uses C++ `assert` to verify expected behavior. No external testing framework is required.
+Each test suite validates a separate component of the system. The tests use C++ `assert` to verify expected behavior.
 
 ## Development Approach
 
@@ -163,4 +249,5 @@ Design decisions and implementation progress are documented throughout developme
 ## License
 
 This project is licensed under the MIT License.
+
 See the [LICENSE](LICENSE) file for details.
