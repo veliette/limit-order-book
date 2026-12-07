@@ -480,7 +480,7 @@ The execution quantity and price must be calculated once during the preparation 
 The execution quantity is:
 
 ```cpp
-trade = min(incoming, resting)
+trade = min(incoming, resting);
 ```
 
 The execution price follows the resting order's price (maker price).
