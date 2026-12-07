@@ -1,0 +1,715 @@
+#include "MatchingEngine.hpp"
+
+#include <cassert>
+#include <iostream>
+#include <optional>
+#include <stdexcept>
+#include <vector>
+
+// Execute():
+void testMultiplePartialExecutions();
+void testFinalExecutionAfterPartialExecutions();
+void testExecuteZeroQuantity();
+void testExecuteExceedingRemainingQuantity();
+// ProcessOrder():
+//   Basic matching:
+void testBuyLimitMatchesSellLimit();
+void testSellLimitMatchesBuyLimit();
+void testBuyMarketMatchesSellLimit();
+void testSellMarketMatchesBuyLimit();
+//   Price and quantity:
+void testPartialExecution();
+void testIncomingOrderMatchesMultipleRestingOrders();
+void testRemainingLimitOrderRestsInOrderBook();
+void testMarketOrderRemainderIsCanceled();
+//   Trade correctness:
+void testTradePriceUsesRestingOrderPrice();
+void testTradeIDsAreCorrect();
+void testMultipleTradesAreStoredInOrder();
+//   Invalid orders:
+void testFilledOrderCannotBeProcessed();
+void testCanceledOrderCannotBeProcessed();
+void testZeroRemainingQuantityCannotBeProcessed();
+//   OrderBook behavior:
+void testFullyFilledRestingOrderIsRemoved();
+void testPartiallyFilledRestingOrderRemainsInBook();
+//   Edge cases:
+void testNoMatchWhenBuyLimitBelowBestAsk();
+void testNoMatchWhenSellLimitAboveBestBid();
+void testBuyLimitMatchesBestAskFirst();
+void testSellLimitMatchesBestBidFirst();
+void testFIFOWhenMultipleOrdersHaveSamePrice();
+void testIncomingOrderFullyFilledAcrossMultipleLevels();
+
+int main() {
+
+    // Test Execute():
+
+    testMultiplePartialExecutions();
+    testFinalExecutionAfterPartialExecutions();
+    testExecuteZeroQuantity();
+    testExecuteExceedingRemainingQuantity();
+
+    // Test ProcessOrder():
+
+    //   Basic matching:
+
+    testBuyLimitMatchesSellLimit();
+    testSellLimitMatchesBuyLimit();
+    testBuyMarketMatchesSellLimit();
+    testSellMarketMatchesBuyLimit();
+
+    //   Price and quantity:
+
+    testPartialExecution();
+    testIncomingOrderMatchesMultipleRestingOrders();
+    testRemainingLimitOrderRestsInOrderBook();
+    testMarketOrderRemainderIsCanceled();
+
+    //   Trade correctness:
+
+    testTradePriceUsesRestingOrderPrice();
+    testTradeIDsAreCorrect();
+    testMultipleTradesAreStoredInOrder();
+
+    //   Invalid orders:
+
+    testFilledOrderCannotBeProcessed();
+    testCanceledOrderCannotBeProcessed();
+    testZeroRemainingQuantityCannotBeProcessed();
+
+    //   OrderBook behavior:
+
+    testFullyFilledRestingOrderIsRemoved();
+    testPartiallyFilledRestingOrderRemainsInBook();
+
+    //   Edge cases:
+
+    testNoMatchWhenBuyLimitBelowBestAsk();
+    testNoMatchWhenSellLimitAboveBestBid();
+    testBuyLimitMatchesBestAskFirst();
+    testSellLimitMatchesBestBidFirst();
+    testFIFOWhenMultipleOrdersHaveSamePrice();
+    testIncomingOrderFullyFilledAcrossMultipleLevels();
+
+    return 0;
+}
+
+void testMultiplePartialExecutions() {
+    Order order(1, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 100);
+
+    order.execute(30);
+
+    assert(order.getRemainingQuantity() == 70);
+    assert(order.getStatus() == OrderStatus::PartiallyFilled);
+
+    order.execute(20);
+
+    assert(order.getRemainingQuantity() == 50);
+    assert(order.getStatus() == OrderStatus::PartiallyFilled);
+
+    std::cout << "test MultiplePartialExecutions(): PASSED\n";
+}
+
+void testFinalExecutionAfterPartialExecutions() {
+    Order order(2, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 100);
+
+    order.execute(30);
+    order.execute(20);
+    order.execute(50);
+
+    assert(order.getRemainingQuantity() == 0);
+    assert(order.getStatus() == OrderStatus::Filled);
+
+    std::cout << "test FinalExecutionAfterPartialExecutions(): PASSED\n";
+}
+
+void testExecuteZeroQuantity() {
+    Order order(3, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 100);
+
+    bool exceptionThrown = false;
+
+    try {
+        order.execute(0);
+    } catch (const std::invalid_argument&) {
+        exceptionThrown = true;
+    }
+
+    assert(exceptionThrown);
+    assert(order.getRemainingQuantity() == 100);
+    assert(order.getStatus() == OrderStatus::Original);
+
+    std::cout << "test ExecuteZeroQuantity(): PASSED\n";
+}
+
+void testExecuteExceedingRemainingQuantity() {
+    Order order(4, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 100);
+
+    order.execute(60);
+
+    bool exceptionThrown = false;
+
+    try {
+        order.execute(50);
+    } catch (const std::invalid_argument&) {
+        exceptionThrown = true;
+    }
+
+    assert(exceptionThrown);
+    assert(order.getRemainingQuantity() == 40);
+    assert(order.getStatus() == OrderStatus::PartiallyFilled);
+
+    std::cout << "test ExecuteExceedingRemainingQuantity(): PASSED\n";
+}
+
+// ProcessOrder():
+
+//   Basic matching:
+
+void testBuyLimitMatchesSellLimit() {
+    OrderBook book;
+    MatchingEngine engine(book);
+
+    Order sell(1, Side::Sell, OrderType::Limit, std::optional<Price>{100}, 50);
+    Order buy(2, Side::Buy, OrderType::Limit, std::optional<Price>{110}, 50);
+
+    book.insertOrder(sell);
+    engine.processOrder(buy);
+
+    assert(book.getBestAsk() == nullptr);
+    assert(book.getBestBid() == nullptr);
+
+    assert(engine.getTrades().size() == 1);
+    assert(engine.getTrades()[0].getQuantity() == 50);
+
+    std::cout << "test BuyLimitMatchesSellLimit(): PASSED\n";
+}
+
+void testSellLimitMatchesBuyLimit() {
+    OrderBook book;
+    MatchingEngine engine(book);
+
+    Order buy(1, Side::Buy, OrderType::Limit, std::optional<Price>{110}, 50);
+    Order sell(2, Side::Sell, OrderType::Limit, std::optional<Price>{100}, 50);
+
+    book.insertOrder(buy);
+    engine.processOrder(sell);
+
+    assert(book.getBestBid() == nullptr);
+    assert(book.getBestAsk() == nullptr);
+
+    assert(engine.getTrades().size() == 1);
+    assert(engine.getTrades()[0].getQuantity() == 50);
+
+    std::cout << "test SellLimitMatchesBuyLimit(): PASSED\n";
+}
+
+void testBuyMarketMatchesSellLimit() {
+    OrderBook book;
+    MatchingEngine engine(book);
+
+    Order sell(1, Side::Sell, OrderType::Limit, std::optional<Price>{100}, 50);
+    Order buy(2, Side::Buy, OrderType::Market, std::nullopt, 50);
+
+    book.insertOrder(sell);
+    engine.processOrder(buy);
+
+    assert(book.getBestAsk() == nullptr);
+    assert(engine.getTrades().size() == 1);
+    assert(engine.getTrades()[0].getQuantity() == 50);
+
+    std::cout << "test BuyMarketMatchesSellLimit(): PASSED\n";
+}
+
+void testSellMarketMatchesBuyLimit() {
+    OrderBook book;
+    MatchingEngine engine(book);
+
+    Order buy(1, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 50);
+    Order sell(2, Side::Sell, OrderType::Market, std::nullopt, 50);
+
+    book.insertOrder(buy);
+    engine.processOrder(sell);
+
+    assert(book.getBestBid() == nullptr);
+    assert(engine.getTrades().size() == 1);
+    assert(engine.getTrades()[0].getQuantity() == 50);
+
+    std::cout << "test SellMarketMatchesBuyLimit(): PASSED\n";
+}
+
+//   Price and quantity:
+
+void testPartialExecution() {
+    OrderBook book;
+    MatchingEngine engine(book);
+
+    Order sell(1, Side::Sell, OrderType::Limit, std::optional<Price>{100}, 100);
+    Order buy(2, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 40);
+
+    book.insertOrder(sell);
+    engine.processOrder(buy);
+
+    assert(book.getBestAsk() != nullptr);
+    assert(book.getBestAsk()->getRemainingQuantity() == 60);
+    assert(book.getBestAsk()->getStatus() == OrderStatus::PartiallyFilled);
+
+    assert(engine.getTrades().size() == 1);
+    assert(engine.getTrades()[0].getQuantity() == 40);
+
+    std::cout << "test PartialExecution(): PASSED\n";
+}
+
+void testIncomingOrderMatchesMultipleRestingOrders() {
+    OrderBook book;
+    MatchingEngine engine(book);
+
+    Order sell1(1, Side::Sell, OrderType::Limit, std::optional<Price>{100}, 20);
+    Order sell2(2, Side::Sell, OrderType::Limit, std::optional<Price>{100}, 30);
+    Order buy(3, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 50);
+
+    book.insertOrder(sell1);
+    book.insertOrder(sell2);
+    engine.processOrder(buy);
+
+    assert(engine.getTrades().size() == 2);
+    assert(engine.getTrades()[0].getQuantity() == 20);
+    assert(engine.getTrades()[1].getQuantity() == 30);
+
+    assert(book.getBestAsk() == nullptr);
+
+    std::cout << "test IncomingOrderMatchesMultipleRestingOrders(): PASSED\n";
+}
+
+void testRemainingLimitOrderRestsInOrderBook() {
+    OrderBook book;
+    MatchingEngine engine(book);
+
+    Order sell(1, Side::Sell, OrderType::Limit, std::optional<Price>{100}, 30);
+    Order buy(2, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 50);
+
+    book.insertOrder(sell);
+    engine.processOrder(buy);
+
+    assert(book.getBestBid() != nullptr);
+    assert(book.getBestBid()->getID() == 2);
+    assert(book.getBestBid()->getRemainingQuantity() == 20);
+    assert(book.getBestBid()->getStatus() == OrderStatus::PartiallyFilled);
+
+    std::cout << "test RemainingLimitOrderRestsInOrderBook(): PASSED\n";
+}
+
+void testMarketOrderRemainderIsCanceled() {
+    OrderBook book;
+    MatchingEngine engine(book);
+
+    Order sell(1, Side::Sell, OrderType::Limit, std::optional<Price>{100}, 30);
+    Order buy(2, Side::Buy, OrderType::Market, std::nullopt, 50);
+
+    book.insertOrder(sell);
+    engine.processOrder(buy);
+
+    assert(book.getBestAsk() == nullptr);
+    assert(book.getBestBid() == nullptr);
+
+    assert(engine.getTrades().size() == 1);
+    assert(engine.getTrades()[0].getQuantity() == 30);
+
+    std::cout << "test MarketOrderRemainderIsCanceled(): PASSED\n";
+}
+
+//   Trade correctness:
+
+void testTradePriceUsesRestingOrderPrice() {
+    OrderBook book;
+    MatchingEngine engine(book);
+
+    Order sell(1, Side::Sell, OrderType::Limit, std::optional<Price>{100}, 50);
+    Order buy(2, Side::Buy, OrderType::Limit, std::optional<Price>{120}, 50);
+
+    book.insertOrder(sell);
+    engine.processOrder(buy);
+
+    assert(engine.getTrades().size() == 1);
+    assert(engine.getTrades()[0].getPrice() == 100);
+
+    std::cout << "test TradePriceUsesRestingOrderPrice(): PASSED\n";
+}
+
+void testTradeIDsAreCorrect() {
+    OrderBook book;
+    MatchingEngine engine(book);
+
+    Order sell(1, Side::Sell, OrderType::Limit, std::optional<Price>{100}, 50);
+    Order buy(2, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 50);
+
+    book.insertOrder(sell);
+    engine.processOrder(buy);
+
+    assert(engine.getTrades()[0].getBuyOrderID() == 2);
+    assert(engine.getTrades()[0].getSellOrderID() == 1);
+
+    std::cout << "test TradeIDsAreCorrect(): PASSED\n";
+}
+
+void testMultipleTradesAreStoredInOrder() {
+    OrderBook book;
+    MatchingEngine engine(book);
+
+    Order sell1(1, Side::Sell, OrderType::Limit, std::optional<Price>{100}, 20);
+    Order sell2(2, Side::Sell, OrderType::Limit, std::optional<Price>{105}, 30);
+    Order buy(3, Side::Buy, OrderType::Limit, std::optional<Price>{110}, 50);
+
+    book.insertOrder(sell1);
+    book.insertOrder(sell2);
+    engine.processOrder(buy);
+
+    assert(engine.getTrades().size() == 2);
+    assert(engine.getTrades()[0].getPrice() == 100);
+    assert(engine.getTrades()[1].getPrice() == 105);
+
+    std::cout << "test MultipleTradesAreStoredInOrder(): PASSED\n";
+}
+
+//   Invalid orders:
+
+void testFilledOrderCannotBeProcessed() {
+    OrderBook book;
+    MatchingEngine engine(book);
+
+    Order order(1, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
+    order.execute(10);
+
+    bool exceptionThrown = false;
+
+    try {
+        engine.processOrder(order);
+    } catch (const std::invalid_argument&) {
+        exceptionThrown = true;
+    }
+
+    assert(exceptionThrown);
+    assert(engine.getTrades().empty());
+
+    std::cout << "test FilledOrderCannotBeProcessed(): PASSED\n";
+}
+
+void testCanceledOrderCannotBeProcessed() {
+    OrderBook book;
+    MatchingEngine engine(book);
+
+    Order order(1, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
+    order.cancel();
+
+    bool exceptionThrown = false;
+
+    try {
+        engine.processOrder(order);
+    } catch (const std::invalid_argument&) {
+        exceptionThrown = true;
+    }
+
+    assert(exceptionThrown);
+    assert(engine.getTrades().empty());
+
+    std::cout << "test CanceledOrderCannotBeProcessed(): PASSED\n";
+}
+
+void testZeroRemainingQuantityCannotBeProcessed() {
+    OrderBook book;
+    MatchingEngine engine(book);
+
+    Order order(1, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
+    order.execute(10);
+
+    bool exceptionThrown = false;
+
+    try {
+        engine.processOrder(order);
+    } catch (const std::invalid_argument&) {
+        exceptionThrown = true;
+    }
+
+    assert(exceptionThrown);
+
+    std::cout << "test ZeroRemainingQuantityCannotBeProcessed(): PASSED\n";
+}
+
+//   OrderBook behavior:
+
+void testFullyFilledRestingOrderIsRemoved() {
+    OrderBook book;
+    MatchingEngine engine(book);
+
+    Order sell(1, Side::Sell, OrderType::Limit, std::optional<Price>{100}, 50);
+    Order buy(2, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 50);
+
+    book.insertOrder(sell);
+    engine.processOrder(buy);
+
+    assert(book.findOrder(1) == nullptr);
+
+    std::cout << "test FullyFilledRestingOrderIsRemoved(): PASSED\n";
+}
+
+void testPartiallyFilledRestingOrderRemainsInBook() {
+    OrderBook book;
+    MatchingEngine engine(book);
+
+    Order sell(1, Side::Sell, OrderType::Limit, std::optional<Price>{100}, 100);
+    Order buy(2, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 40);
+
+    book.insertOrder(sell);
+    engine.processOrder(buy);
+
+    const Order* remaining = book.findOrder(1);
+
+    assert(remaining != nullptr);
+    assert(remaining->getRemainingQuantity() == 60);
+    assert(remaining->getStatus() == OrderStatus::PartiallyFilled);
+
+    std::cout << "test PartiallyFilledRestingOrderRemainsInBook(): PASSED\n";
+}
+
+//   Edge cases:
+
+void testNoMatchWhenBuyLimitBelowBestAsk() {
+    OrderBook book;
+    MatchingEngine engine(book);
+
+    Order sell(1, Side::Sell, OrderType::Limit, std::optional<Price>{110}, 50);
+    Order buy(2, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 50);
+
+    book.insertOrder(sell);
+    engine.processOrder(buy);
+
+    const Order *found1 = book.findOrder(1);
+    const Order *found2 = book.findOrder(2);
+
+    assert(found1 != nullptr);
+    assert(found2 != nullptr);
+
+    assert(engine.getTrades().empty());
+
+    assert(found1->getRemainingQuantity() == 50);
+    assert(found2->getRemainingQuantity() == 50);
+    assert(found1->getStatus() == OrderStatus::Original);
+    assert(found2->getStatus() == OrderStatus::Original);
+    assert(found1->getPrice().value() == 110);
+    assert(found2->getPrice().value() == 100);
+
+    std::cout << "test NoMatchWhenBuyLimitBelowBestAsk(): PASSED\n";
+}
+
+void testNoMatchWhenSellLimitAboveBestBid() {
+    OrderBook book;
+    MatchingEngine engine(book);
+
+    Order buy(1, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 50);
+    Order sell(2, Side::Sell, OrderType::Limit, std::optional<Price>{110}, 50);
+
+    book.insertOrder(buy);
+    engine.processOrder(sell);
+
+    const Order *found1 = book.findOrder(1);
+    const Order *found2 = book.findOrder(2);
+
+    assert(found1 != nullptr);
+    assert(found2 != nullptr);
+
+    assert(engine.getTrades().empty());
+
+    assert(found1->getRemainingQuantity() == 50);
+    assert(found2->getRemainingQuantity() == 50);
+    assert(found1->getStatus() == OrderStatus::Original);
+    assert(found2->getStatus() == OrderStatus::Original);
+    assert(found1->getPrice().value() == 100);
+    assert(found2->getPrice().value() == 110);
+
+    std::cout << "test NoMatchWhenSellLimitAboveBestBid(): PASSED\n";
+}
+
+void testBuyLimitMatchesBestAskFirst() {
+    OrderBook book;
+    MatchingEngine engine(book);
+
+    Order sell1(1, Side::Sell, OrderType::Limit, std::optional<Price>{110}, 30);
+    Order sell2(2, Side::Sell, OrderType::Limit, std::optional<Price>{100}, 40);
+    Order buy(3, Side::Buy, OrderType::Limit, std::optional<Price>{120}, 50);
+
+    book.insertOrder(sell1);
+    book.insertOrder(sell2);
+    engine.processOrder(buy);
+
+    const Order *found1 = book.findOrder(1);
+    const Order *found2 = book.findOrder(2);
+    const Order *found3 = book.findOrder(3);
+
+    assert(found1 != nullptr);
+    assert(found2 == nullptr);
+    assert(found3 == nullptr);
+
+    assert(found1->getRemainingQuantity() == 20);
+    assert(found1->getStatus() == OrderStatus::PartiallyFilled);
+    assert(found1->getPrice().value() == 110);
+
+    const std::vector<Trade>& trades = engine.getTrades();
+
+    assert(trades.size() == 2);
+
+    assert(trades[0].getBuyOrderID() == 3);
+    assert(trades[0].getSellOrderID() == 2);
+    assert(trades[0].getPrice() == 100);
+    assert(trades[0].getQuantity() == 40);
+
+    assert(trades[1].getBuyOrderID() == 3);
+    assert(trades[1].getSellOrderID() == 1);
+    assert(trades[1].getPrice() == 110);
+    assert(trades[1].getQuantity() == 10);
+
+    std::cout << "test BuyLimitMatchesBestAskFirst(): PASSED\n";
+}
+
+void testSellLimitMatchesBestBidFirst() {
+    OrderBook book;
+    MatchingEngine engine(book);
+
+    Order buy1(1, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 30);
+    Order buy2(2, Side::Buy, OrderType::Limit, std::optional<Price>{110}, 40);
+    Order sell(3, Side::Sell, OrderType::Limit, std::optional<Price>{90}, 50);
+
+    book.insertOrder(buy1);
+    book.insertOrder(buy2);
+    engine.processOrder(sell);
+
+    const Order *found1 = book.findOrder(1);
+    const Order *found2 = book.findOrder(2);
+    const Order *found3 = book.findOrder(3);
+
+    assert(found1 != nullptr);
+    assert(found2 == nullptr);
+    assert(found3 == nullptr);
+
+    assert(found1->getRemainingQuantity() == 20);
+    assert(found1->getStatus() == OrderStatus::PartiallyFilled);
+    assert(found1->getPrice().value() == 100);
+
+    const std::vector<Trade>& trades = engine.getTrades();
+
+    assert(trades.size() == 2);
+
+    assert(trades[0].getBuyOrderID() == 2);
+    assert(trades[0].getSellOrderID() == 3);
+    assert(trades[0].getPrice() == 110);
+    assert(trades[0].getQuantity() == 40);
+
+    assert(trades[1].getBuyOrderID() == 1);
+    assert(trades[1].getSellOrderID() == 3);
+    assert(trades[1].getPrice() == 100);
+    assert(trades[1].getQuantity() == 10);
+
+    std::cout << "test SellLimitMatchesBestBidFirst(): PASSED\n";
+}
+
+void testFIFOWhenMultipleOrdersHaveSamePrice() {
+    OrderBook book;
+    MatchingEngine engine(book);
+
+    Order sell1(1, Side::Sell, OrderType::Limit, std::optional<Price>{100}, 20);
+    Order sell2(2, Side::Sell, OrderType::Limit, std::optional<Price>{100}, 30);
+    Order sell3(3, Side::Sell, OrderType::Limit, std::optional<Price>{100}, 40);
+    Order buy(4, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 35);
+
+    book.insertOrder(sell1);
+    book.insertOrder(sell2);
+    book.insertOrder(sell3);
+    engine.processOrder(buy);
+
+    const Order *found1 = book.findOrder(1);
+    const Order *found2 = book.findOrder(2);
+    const Order *found3 = book.findOrder(3);
+    const Order *found4 = book.findOrder(4);
+
+    assert(found1 == nullptr);
+    assert(found2 != nullptr);
+    assert(found3 != nullptr);
+    assert(found4 == nullptr);
+
+    assert(found2->getOriginalQuantity() == 30);
+    assert(found2->getRemainingQuantity() == 15);
+    assert(found2->getStatus() == OrderStatus::PartiallyFilled);
+    assert(found2->getPrice().value() == 100);
+
+    assert(found3->getOriginalQuantity() == 40);
+    assert(found3->getRemainingQuantity() == 40);
+    assert(found3->getStatus() == OrderStatus::Original);
+    assert(found3->getPrice().value() == 100);
+
+    const std::vector<Trade>& trades = engine.getTrades();
+
+    assert(trades.size() == 2);
+
+    assert(trades[0].getBuyOrderID() == 4);
+    assert(trades[0].getSellOrderID() == 1);
+    assert(trades[0].getPrice() == 100);
+    assert(trades[0].getQuantity() == 20);
+
+    assert(trades[1].getBuyOrderID() == 4);
+    assert(trades[1].getSellOrderID() == 2);
+    assert(trades[1].getPrice() == 100);
+    assert(trades[1].getQuantity() == 15);
+
+    std::cout << "test FIFOWhenMultipleOrdersHaveSamePrice(): PASSED\n";
+}
+
+void testIncomingOrderFullyFilledAcrossMultipleLevels() {
+    OrderBook book;
+    MatchingEngine engine(book);
+
+    Order sell1(1, Side::Sell, OrderType::Limit, std::optional<Price>{100}, 20);
+    Order sell2(2, Side::Sell, OrderType::Limit, std::optional<Price>{105}, 30);
+    Order sell3(3, Side::Sell, OrderType::Limit, std::optional<Price>{110}, 40);
+    Order buy(4, Side::Buy, OrderType::Limit, std::optional<Price>{110}, 70);
+
+    book.insertOrder(sell1);
+    book.insertOrder(sell2);
+    book.insertOrder(sell3);
+    engine.processOrder(buy);
+
+    const Order *found1 = book.findOrder(1);
+    const Order *found2 = book.findOrder(2);
+    const Order *found3 = book.findOrder(3);
+    const Order *found4 = book.findOrder(4);
+
+    assert(found1 == nullptr);
+    assert(found2 == nullptr);
+    assert(found3 != nullptr);
+    assert(found4 == nullptr);
+
+    assert(found3->getOriginalQuantity() == 40);
+    assert(found3->getRemainingQuantity() == 20);
+    assert(found3->getStatus() == OrderStatus::PartiallyFilled);
+    assert(found3->getPrice().value() == 110);
+
+    const std::vector<Trade>& trades = engine.getTrades();
+
+    assert(trades.size() == 3);
+
+    assert(trades[0].getBuyOrderID() == 4);
+    assert(trades[0].getSellOrderID() == 1);
+    assert(trades[0].getPrice() == 100);
+    assert(trades[0].getQuantity() == 20);
+
+    assert(trades[1].getBuyOrderID() == 4);
+    assert(trades[1].getSellOrderID() == 2);
+    assert(trades[1].getPrice() == 105);
+    assert(trades[1].getQuantity() == 30);
+
+    assert(trades[2].getBuyOrderID() == 4);
+    assert(trades[2].getSellOrderID() == 3);
+    assert(trades[2].getPrice() == 110);
+    assert(trades[2].getQuantity() == 20);
+
+    std::cout << "test IncomingOrderFullyFilledAcrossMultipleLevels(): PASSED\n";
+}
+
