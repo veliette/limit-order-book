@@ -6,29 +6,27 @@
 #include <map>
 #include <unordered_map>
 
-struct OrderLocation {
-    Side side;
-    Price price;
-    std::list<Order>::iterator position;
+struct OrderBook {
+private:
+    struct OrderLocation {
+        Side side;
+        Price price;
+        std::list<Order>::iterator position;
+    };
+    
+    std::map<Price, std::list<Order>> buyBook;
+    std::map<Price, std::list<Order>> sellBook;
+
+    std::unordered_map<OrderID, OrderLocation> orderLookup;
+    
+    void insertIntoBook(const Order& order);
+    void removeOrderStrict(OrderID id);
+public:
+    void insertOrder(const Order& order);
+    const Order *findOrder(OrderID id) const;
+    void removeOrder(OrderID id);
+    const Order *getBestBid() const;
+    const Order *getBestAsk() const;
+    void executeOrder(OrderID id, Quantity quantity);
+    void cancelOrder(OrderID id);
 };
-
-void insertOrder(
-    std::map<Price, std::list<Order>>& sellBook, 
-    std::map<Price, std::list<Order>>& buyBook, 
-    std::unordered_map<OrderID, OrderLocation>& orderLookup, 
-    const Order& order
-);
-
-Order *findOrder(
-    const std::unordered_map<OrderID, OrderLocation>& orderLookup, 
-    OrderID orderID
-);
-
-void removeOrder(
-    std::map<Price, std::list<Order>>& sellBook, 
-    std::map<Price, std::list<Order>>& buyBook, 
-    std::unordered_map<OrderID, OrderLocation>& orderLookup, 
-    OrderID id
-);
-
-
