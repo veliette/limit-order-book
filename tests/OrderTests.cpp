@@ -1,7 +1,9 @@
 #include "Order.hpp"
 
-#include <iostream>
 #include <cassert>
+#include <iostream>
+#include <optional>
+#include <stdexcept>
 
 // Order struct:
 void testOrderConstruction();
