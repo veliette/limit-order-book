@@ -30,3 +30,4 @@ public:
     void executeOrder(OrderID id, Quantity quantity);
     void cancelOrder(OrderID id);
 };
+
