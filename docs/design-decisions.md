@@ -473,6 +473,8 @@ It returns `true` only when the requested execution is valid.
 
 This method must never modify the order.
 
+---
+
 ### Decision 028 — Calculate Trade Data Once During Preparation
 
 The execution quantity and price must be calculated once during the preparation phase.
@@ -517,21 +519,6 @@ This approach minimizes the need for rollback by preventing failures after the t
 ---
 
 ## Execution History — Transaction Safety and Integrity
-
-### 029. Non-Throwing Commit Phase
-
-The transaction follows a two-phase strategy:
-
-1. **Preparation:** Perform all potentially throwing operations before modifying the participating orders.
-2. **Commit:** Apply the prepared changes to the actual state.
-
-The commit phase should consist only of operations that are guaranteed not to throw under the established invariants.
-
-If an operation cannot provide the required exception guarantee, it must be redesigned or supported by an explicit recovery mechanism.
-
-The objective is to prevent partial Trade execution rather than relying primarily on rollback.
-
----
 
 ### 030. Temporary Copies for Transaction Preparation
 
