@@ -879,3 +879,132 @@ If an interrupted order encounters another non-recoverable error during resumpti
 - Recovery of one order must not block the processing of unrelated orders.
 
 The MatchingEngine must support repeated recovery attempts without losing the consistency of previously committed Trades or the order's preserved state.
+
+---
+
+## 056. Interrupted Order Preservation Under Resource Exhaustion
+
+- The MatchingEngine must preserve interrupted orders after non-recoverable errors whenever sufficient resources are available.
+- `std::bad_alloc` is an explicit exception to this preservation guarantee.
+- If memory allocation fails, the engine must not attempt additional dynamic allocations solely to preserve the interrupted order.
+- The exception must propagate.
+- The system does not guarantee interrupted-order recovery after memory exhaustion.
+
+---
+
+## 057. Interrupted Order Storage Structure
+
+The MatchingEngine maintains an `interruptedOrders` container:
+
+`std::unordered_map<OrderID, InterruptedOrder> interruptedOrders;`
+
+The auxiliary structure is:
+
+```cpp
+struct InterruptedOrder {
+    Order order;
+};
+```
+
+- `Order` retains all information belonging to the order, including its remaining quantity, type, side, price, ID, timestamp, and optional FIFO priority.
+- `OrderID` provides direct lookup.
+- MatchingEngine owns the storage and recovery process.
+- No separate recovery structure duplicates information already maintained by `Order`.
+
+---
+
+## 058. Interrupted Order Removal After Resumption
+
+An order is removed from `interruptedOrders` only after its resumption completes normally.
+
+- A Limit Order with remaining quantity is inserted into the appropriate OrderBook level and then removed from interrupted storage.
+- A fully executed Limit Order is removed from interrupted storage.
+- A fully executed Market Order is removed from interrupted storage.
+- A Market Order with remaining quantity is canceled and removed from interrupted storage.
+- If another non-recoverable error occurs, other than the explicit memory-exhaustion exception, the order remains interrupted.
+- The transfer of a Limit Order from interrupted storage to the OrderBook must not leave the order lost if insertion fails.
+
+---
+
+## 059. Global FIFO Priority Sequence
+
+The MatchingEngine uses one global FIFO priority sequence rather than independent counters for each price level.
+
+- FIFO priorities are globally unique.
+- Priority values are assigned in increasing order.
+- The global sequence is used to compare the relative arrival order of resting orders.
+- Price priority remains the primary matching rule.
+- FIFO priority determines order within the same price level.
+- The sequence does not imply that OrderIDs must be ordered or sequential.
+
+Priority assignment occurs upon an order's first insertion into the OrderBook, as clarified by Decision 62.
+
+---
+
+## 060. FIFO Priority Stored in Order
+
+- `Order` stores its FIFO priority as an optional property.
+- `OrderID` and `FifoPriority` are independent properties with different purposes.
+- MatchingEngine is responsible for assigning FIFO priority.
+- An order without a FIFO priority has not yet rested in the OrderBook.
+- Once assigned, the priority remains unchanged throughout the order's lifecycle.
+- Partial execution, interruption, and resumption do not generate a new priority.
+- The priority is preserved when an order is copied or moved.
+
+A dedicated type is used:
+
+`using FifoPriority = std::uint64_t;`
+
+---
+
+## 061. FIFO Priority Exhaustion
+
+The global FIFO priority sequence must never overflow or reuse an existing priority.
+
+- The system must detect when no further valid priority can be assigned.
+- No priority value may be reused.
+- Existing orders retain their assigned priorities.
+- Priority exhaustion must not corrupt the OrderBook or its indexes.
+- The precise rejection behavior must be consistent with Decision 62: priority is required when an order first enters the OrderBook, not merely when it is initially accepted by MatchingEngine.
+
+The behavior when an order has already produced committed executions but cannot receive a priority for its remaining quantity must be explicitly defined before implementation.
+
+---
+
+## 062. FIFO Priority Assignment Upon First Book Entry
+
+- An order receives FIFO priority when it first enters the OrderBook.
+- An order that is fully executed without resting in the book never receives FIFO priority.
+- An order that partially executes before resting receives its priority when its remaining quantity is first inserted.
+- If an order already belonged to the OrderBook before being interrupted, it preserves its original priority.
+- Resuming an order with an existing priority does not assign a new one.
+- FIFO priority determines relative position only within the same price level.
+
+---
+
+## 063. Optional FIFO Priority in Order
+
+`Order` stores:
+
+`std::optional<FifoPriority> fifoPriority;`
+
+- A newly created order starts with `std::nullopt`.
+- The first successful insertion into the OrderBook assigns a valid priority.
+- An order that never rests in the book retains `std::nullopt`.
+- Once assigned, the priority is preserved through partial execution, interruption, and resumption.
+- InterruptedOrder does not store a duplicate priority field because the priority is already part of Order.
+
+---
+
+## 064. Efficient FIFO Reinsertion Investigation
+
+The OrderBook must support reinserting interrupted orders according to their original FIFO priority.
+
+- Reinsertion should avoid linear traversal of a price-level list whenever possible.
+- The existing `std::list` and `orderLookup` architecture should be preserved if feasible.
+- An auxiliary FIFO index may be introduced if it provides efficient position lookup.
+- Any additional index must remain consistent with `buyBook`, `sellBook`, and `orderLookup`.
+- The complexity, memory overhead, and maintenance cost of any additional structure must be evaluated before implementation.
+- No particular auxiliary data structure is mandated until the investigation is complete.
+
+---
