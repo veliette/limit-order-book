@@ -1069,3 +1069,15 @@ The list insertion itself uses the obtained iterator and does not require a line
 The expected lookup complexity is O(log n), where n is the number of resting orders at that price level.
 
 ---
+
+## Decision 069 — FIFO Priority Uniqueness Validation
+
+The OrderBook must enforce FIFO priority uniqueness within each price level.
+
+MatchingEngine is responsible for generating globally unique FIFO priorities. OrderBook independently protects its own structural invariant by rejecting duplicate FIFO priorities within the same price level.
+
+This validation is not intended to duplicate MatchingEngine's priority-generation responsibility. It protects the consistency of the OrderBook's auxiliary FIFO index.
+
+An insertion with a duplicate FIFO priority at the same price level must be rejected without modifying any OrderBook structure.
+
+---
