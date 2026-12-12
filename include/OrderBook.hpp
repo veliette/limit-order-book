@@ -17,6 +17,9 @@ private:
     std::map<Price, std::list<Order>> buyBook;
     std::map<Price, std::list<Order>> sellBook;
 
+    std::map<Price, std::map<FifoPriority, std::list<Order>::iterator>> buyFifoIndex;
+    std::map<Price, std::map<FifoPriority, std::list<Order>::iterator>> sellFifoIndex;
+
     std::unordered_map<OrderID, OrderLocation> orderLookup;
     
     void insertIntoBook(const Order& order);
