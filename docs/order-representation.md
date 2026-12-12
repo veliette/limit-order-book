@@ -22,6 +22,7 @@ using Price = std::int64_t;
 using Quantity = std::int64_t;
 using OrderID = std::int64_t;
 using Timestamp = std::chrono::system_clock::time_point;
+using FifoPriority = std::uint64_t;
 ```
 
 ### Why use integer types?
@@ -113,8 +114,23 @@ The `Order` class encapsulates its internal fields:
 | `originalQuantity` | `Quantity` | Stores the initial submitted quantity. |
 | `remainingQuantity` | `Quantity` | Tracks the quantity that has not been executed. |
 | `timestamp` | `Timestamp` | Stores the order's associated time. |
+| `fifoPriority` | `std::optional<FifoPriority>` | Stores the order's FIFO priority when it has been assigned. |
 
 The fields are private. External components access order information through public getters and modify its state through controlled operations.
+
+FIFO priority determines the order's position among orders at the same price level. Unlike timestamps, FIFO priority is explicitly assigned by the Matching Engine and is independent of the order's creation time.
+
+Once assigned, the priority is preserved throughout the order's lifecycle, including when an order is temporarily removed from the Order Book and later reinserted. This ensures that reinsertion does not unintentionally change its original queue position.
+
+### FIFO Priority
+
+FIFO priority determines the position of an order among orders at the same price level.
+
+Unlike timestamps, FIFO priority is explicitly assigned by the Matching Engine and is independent of the order's creation time.
+
+Once assigned, the priority is preserved throughout the order's lifecycle, including when an order is temporarily removed from the Order Book and later reinserted. This prevents reinsertion from unintentionally changing the order's original queue position.
+
+The priority is represented using `std::optional<FifoPriority>`, allowing an order to exist before receiving its FIFO priority.
 
 ## 5. Limit Price vs. Market Order
 
@@ -283,8 +299,8 @@ Each Trade records one individual execution and identifies both participating or
 
 The representation of orders and trades is separated from the mechanisms that manage and execute them.
 
-- **Order:** maintains the attributes and lifecycle of an individual order.
-- **OrderBook:** stores and manages resting orders, including their price-level organization and execution state.
+- **Order:** maintains the attributes, lifecycle, and assigned FIFO priority of an individual order.
+- **OrderBook:** stores and manages resting orders, including their price-level organization and auxiliary FIFO indexes used to preserve queue priority.
 - **MatchingEngine:** processes incoming orders, coordinates matching, updates resting orders, and generates Trade records.
 - **Trade:** stores the details of each completed execution.
 
