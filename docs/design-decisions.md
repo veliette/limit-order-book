@@ -90,15 +90,15 @@ This avoids searching through every price level to determine the best available 
 
 Use `std::list<Order>` to store orders belonging to the same price level.
 
-New orders are inserted at the end of the list using `push_back()`, preserving their arrival order.
+Order placement within each list is determined by the order's assigned `FifoPriority`. The auxiliary FIFO index identifies the correct insertion position, allowing orders to be inserted according to their original time priority.
 
 **Reason:**
 
-Orders at the same price must preserve time priority: the order that arrived first has priority over later orders at that price.
+Orders at the same price must preserve time priority: the order with the earliest FIFO priority must remain ahead of later orders, even when an interrupted order is reinserted.
 
-A linked list also allows removal of a known order through its iterator without shifting the remaining elements.
+A linked list allows insertion and removal at known positions through iterators without shifting the remaining elements.
 
-FIFO priority is maintained through the insertion order of the list rather than by comparing order timestamps.
+FIFO priority is maintained through the explicit priority ordering represented by the auxiliary index, rather than relying exclusively on insertion order.
 
 ---
 
@@ -1027,6 +1027,17 @@ The ordered index will support efficient FIFO reinsertion using `lower_bound()`,
 
 The index is auxiliary: price priority remains managed by the existing price maps, while FIFO priority is managed within each price level.
 
+The implementation maintains two independent indexes:
+
+- `buyFifoIndex`
+- `sellFifoIndex`
+
+Each index is structured as:
+
+`std::map<Price, std::map<FifoPriority, std::list<Order>::iterator>>`
+
+The inner map associates each FIFO priority with an iterator pointing to the corresponding order in the primary price-level list.
+
 ---
 
 ## Decision 066 — FIFO Index Does Not Assign Priorities
@@ -1079,5 +1090,30 @@ MatchingEngine is responsible for generating globally unique FIFO priorities. Or
 This validation is not intended to duplicate MatchingEngine's priority-generation responsibility. It protects the consistency of the OrderBook's auxiliary FIFO index.
 
 An insertion with a duplicate FIFO priority at the same price level must be rejected without modifying any OrderBook structure.
+
+---
+
+### Decision 070 — Synchronized FIFO Index Insertion and Rollback
+
+**Decision:**
+
+OrderBook insertion must update the primary price-level list, the auxiliary FIFO index, and `orderLookup` as one logically consistent operation.
+
+The insertion process follows this sequence:
+
+1. Validate the OrderID and FIFO priority.
+2. Obtain or create the corresponding price levels.
+3. Use `lower_bound()` to determine the correct FIFO insertion position.
+4. Insert the order into the primary list.
+5. Register its iterator in the auxiliary FIFO index.
+6. Register its location in `orderLookup`.
+
+If any operation fails, previously completed changes must be rolled back without removing pre-existing entries.
+
+**Reason:**
+
+The three structures represent different aspects of the same active order. An incomplete insertion could leave inconsistent references or an order that cannot be located correctly.
+
+Controlled rollback preserves the consistency of the OrderBook even when insertion fails.
 
 ---
