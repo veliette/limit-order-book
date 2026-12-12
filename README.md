@@ -14,15 +14,16 @@ This simulator currently implements:
 - Buy and Sell sides.
 - Order validation and state management.
 - Price-time priority.
-- FIFO order execution within each price level.
+- Explicit FIFO priority assignment and preservation.
+- Auxiliary ordered FIFO indexes within price levels.
 - Order insertion, lookup, and removal.
 - Order matching and trade execution.
 - Partial and complete order fills.
 - Order cancellation.
-- Trade generation and historical storage.
+- Trade generation and chronological storage.
 - Execution at the resting order's price.
 
-The system is being developed incrementally, with an emphasis on data structure selection, correctness, modular architecture, testing, and performance.
+The system is being developed incrementally, with an emphasis on data structure selection, correctness, modular architecture, testing, and performance-oriented C++ development.
 
 ## Current Development Status
 
@@ -37,37 +38,48 @@ The system is being developed incrementally, with an emphasis on data structure 
 - Order state management.
 - Partial and complete execution.
 - Order cancellation.
+- Optional FIFO priority representation.
 - Exception handling for invalid operations.
 
 **Order Unit Tests**
 
-- 17 tests passing.
 - Constructor validation.
 - Execution and cancellation behavior.
 - Invalid quantities and state transitions.
 
 **Order Book Implementation**
 
+- Separate Buy and Sell books.
 - Price-level organization using `std::map<Price, std::list<Order>>`.
-- FIFO order storage within each price level.
+- FIFO order storage using `std::list<Order>`.
+- Auxiliary ordered FIFO indexes for Buy and Sell sides.
+- FIFO priority lookup using `std::map` and `lower_bound()`.
 - Order lookup using `std::unordered_map<OrderID, OrderLocation>`.
-- Order insertion, lookup, and removal.
-- Automatic removal of empty price levels.
-- Execution and cancellation of resting orders.
+- Preservation of FIFO priority during order removal and reinsertion.
+- Synchronization between the main books, FIFO indexes, and order lookup.
+- Order insertion and lookup.
+- Order removal and automatic empty price-level cleanup.
 - Best bid and best ask access.
+- Partial and full execution of resting orders.
+- Order cancellation.
+- Exception-aware insertion with rollback to preserve internal consistency.
 
 **Order Book Unit Tests**
 
-- 14 tests passing.
-- Insertion at same and different price levels.
+- 29 tests passing.
+- Insertion at the same and different price levels.
 - Buy and Sell side handling.
 - Invalid order rejection.
-- Order lookup.
-- Order removal, including empty price levels.
+- Order lookup and removal.
+- Empty price-level cleanup.
+- FIFO priority ordering and reinsertion.
+- FIFO index updates after removal and execution.
+- Independent Buy and Sell FIFO indexes.
 
 **Trade Representation**
 
-- Trade identification through the corresponding buy and sell order IDs.
+- Representation of individual executed transactions.
+- Buy and Sell order identification.
 - Execution price and quantity.
 - Execution timestamp.
 - Constructor validation.
@@ -102,9 +114,12 @@ The system is being developed incrementally, with an emphasis on data structure 
 
 ### Planned
 
-- Market depth representation and visualization.
+**Further Development**
+
 - Extended execution history and order-to-trade references.
+- Market depth representation and visualization.
 - Simulation of multiple incoming orders.
+- Integration testing.
 - Benchmarking and performance analysis.
 - Further architectural and performance improvements.
 
@@ -117,9 +132,13 @@ The project follows these architectural principles:
 - `std::optional<Price>` to distinguish Limit and Market orders.
 - Encapsulation of order attributes, with public getters and controlled state modifications.
 - `std::map<Price, std::list<Order>>` to organize orders by price level.
-- FIFO priority within each price level using `std::list<Order>`.
+- `std::list<Order>` to maintain stable iterators for stored orders.
+- Explicit FIFO priority assignment, independent of timestamps.
+- Auxiliary ordered FIFO indexes using `std::map<Price, std::map<FifoPriority, std::list<Order>::iterator>>`.
 - `std::unordered_map<OrderID, OrderLocation>` to enable efficient order lookup and direct removal.
 - Stable list iterators to locate and remove orders without searching through entire price levels.
+- Preservation of FIFO priority during order reinsertion.
+- Exception-aware insertion and rollback to maintain internal consistency.
 - Separation of order management, matching, and trade representation responsibilities.
 - Price-time priority when matching compatible orders.
 - Execution at the resting order's price.
@@ -131,12 +150,14 @@ Further details are available in [Design Decisions](docs/design-decisions.md).
 
 The project is organized around four main components:
 
-- **Order:** Represents an individual buy or sell order and manages its execution state.
-- **OrderBook:** Stores and manages resting orders, organized by side and price level.
-- **MatchingEngine:** Processes incoming orders, identifies compatible resting orders, and coordinates executions.
+- **Order:** Represents an individual buy or sell order and manages its attributes, execution state, lifecycle, and assigned FIFO priority.
+- **OrderBook:** Stores and manages resting orders, organizes them by side and price level, and maintains auxiliary FIFO indexes to preserve queue priority.
+- **MatchingEngine:** Processes incoming orders, identifies compatible resting orders, coordinates executions, and generates Trade records.
 - **Trade:** Represents an executed transaction between a buy order and a sell order.
 
 The Matching Engine interacts with the Order Book to execute compatible orders and stores the resulting Trade records.
+
+This separation keeps order representation, book management, matching logic, and execution records modular and independently testable.
 
 ## Project Structure
 
