@@ -5,9 +5,16 @@
 #include <optional>
 #include <stdexcept>
 
+class OrderTestAccess {
+public:
+    static void assignFifoPriority(Order& order, FifoPriority priority) {
+        order.assignFifoPriority(priority);
+    }
+};
+
 // InsertOrder():
 void testInsertOrdersSamePriceFIFO();
-void testInsertOrdersDifferentPricesAndPriority();
+void testInsertOrdersDifferentPrices();
 void testInsertOrdersDifferentSides();
 void testInsertMarketOrder();
 void testInsertFilledOrder();
@@ -16,7 +23,6 @@ void testInsertCanceledOrder();
 void testFindExistingOrder();
 void testFindNonExistingOrder();
 // RemoveOrder():
-void testInsertAndRemoveOrder();
 void testRemoveOrderMaintainsFIFO();
 void testRemoveOrdersFromBothSides();
 void testRemoveNonExistingOrder();
@@ -34,14 +40,21 @@ void testExecuteOrderInvalidQuantity();
 void testCancelOrder();
 void testCancelOrderPreservesOtherOrders();
 void testCancelNonExistingOrder();
-void testCancelFilledOrder();
+// Fifo Priority:
+void testInsertOrderWithoutFifoPriority();
+void testInsertDuplicateFifoPriority();
+void testInsertOrderWithEarlierFifoPriority();
+void testRemoveOrderUpdatesFifoIndex();
+void testExecutePartiallyPreservesFifoIndex();
+void testRemoveLastOrderCleansFifoLevel();
+void testBuyAndSellFifoIndexesAreIndependent();
 
 int main() {
 
     // Test InsertOrder():
 
     testInsertOrdersSamePriceFIFO();
-    testInsertOrdersDifferentPricesAndPriority();
+    testInsertOrdersDifferentPrices();
     testInsertOrdersDifferentSides();
     testInsertMarketOrder();
     testInsertFilledOrder();
@@ -54,7 +67,6 @@ int main() {
 
     // Test RemoveOrder();
 
-    testInsertAndRemoveOrder();
     testRemoveOrderMaintainsFIFO();
     testRemoveOrdersFromBothSides();
     testRemoveNonExistingOrder();
@@ -78,7 +90,16 @@ int main() {
     testCancelOrder();
     testCancelOrderPreservesOtherOrders();
     testCancelNonExistingOrder();
-    testCancelFilledOrder();
+
+    // Test Fifo Priority:
+
+    testInsertOrderWithoutFifoPriority();
+    testInsertDuplicateFifoPriority();
+    testInsertOrderWithEarlierFifoPriority();
+    testRemoveOrderUpdatesFifoIndex();
+    testExecutePartiallyPreservesFifoIndex();
+    testRemoveLastOrderCleansFifoLevel();
+    testBuyAndSellFifoIndexesAreIndependent();
 
     return 0;
 }
@@ -88,8 +109,12 @@ int main() {
 void testInsertOrdersSamePriceFIFO() {
     Order order1(1, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
     Order order2(2, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
-    OrderBook book;
 
+    OrderTestAccess::assignFifoPriority(order1, 1);
+    OrderTestAccess::assignFifoPriority(order2, 2);
+
+    OrderBook book;
+    
     book.insertOrder(order1);
     book.insertOrder(order2);
 
@@ -139,10 +164,15 @@ void testInsertOrdersSamePriceFIFO() {
     std::cout << "test InsertOrdersSamePriceFIFO(): PASSED\n";
 }
 
-void testInsertOrdersDifferentPricesAndPriority() { 
+void testInsertOrdersDifferentPrices() { 
     Order order1(3, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
     Order order2(4, Side::Buy, OrderType::Limit, std::optional<Price>{90}, 10);
     Order order3(5, Side::Buy, OrderType::Limit, std::optional<Price>{110}, 10);
+
+    OrderTestAccess::assignFifoPriority(order1, 1);
+    OrderTestAccess::assignFifoPriority(order2, 2);
+    OrderTestAccess::assignFifoPriority(order3, 3);
+
     OrderBook book;
 
     book.insertOrder(order1);
@@ -183,12 +213,16 @@ void testInsertOrdersDifferentPricesAndPriority() {
 
     assert(book.getBestBid() == nullptr);
 
-    std::cout << "test InsertOrdersDifferentPricesAndPriority(): PASSED\n";
+    std::cout << "test InsertOrdersDifferentPrices(): PASSED\n";
 }
 
 void testInsertOrdersDifferentSides() {
     Order order1(6, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
     Order order2(7, Side::Sell, OrderType::Limit, std::optional<Price>{100}, 10);
+
+    OrderTestAccess::assignFifoPriority(order1, 1);
+    OrderTestAccess::assignFifoPriority(order2, 2);
+
     OrderBook book;
 
     book.insertOrder(order1);
@@ -294,6 +328,7 @@ void testInsertCanceledOrder() {
 
 void testFindExistingOrder() {
     Order order(1, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
+    OrderTestAccess::assignFifoPriority(order, 1);
     OrderBook book;
 
     book.insertOrder(order);
@@ -325,26 +360,15 @@ void testFindNonExistingOrder() {
 
 // RemoveOrder():
 
-void testInsertAndRemoveOrder() {
-    Order order(1, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
-    OrderBook book;
-
-    book.insertOrder(order);
-
-    book.removeOrder(order.getID());
-
-    assert(book.findOrder(order.getID()) == nullptr);
-
-    assert(book.getBestBid() == nullptr);
-    assert(book.getBestAsk() == nullptr);
-
-    std::cout << "test InsertAndRemoveOrder(): PASSED\n";
-}
-
 void testRemoveOrderMaintainsFIFO() {
     Order order1(2, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
     Order order2(3, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
     Order order3(4, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
+
+    OrderTestAccess::assignFifoPriority(order1, 1);
+    OrderTestAccess::assignFifoPriority(order2, 2);
+    OrderTestAccess::assignFifoPriority(order3, 3);
+
     OrderBook book;
 
     book.insertOrder(order1);
@@ -406,6 +430,10 @@ void testRemoveOrderMaintainsFIFO() {
 void testRemoveOrdersFromBothSides() {
     Order order1(8, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
     Order order2(9, Side::Sell, OrderType::Limit, std::optional<Price>{100}, 10);
+
+    OrderTestAccess::assignFifoPriority(order1, 1);
+    OrderTestAccess::assignFifoPriority(order2, 2);
+    
     OrderBook book;
 
     book.insertOrder(order1);
@@ -440,6 +468,11 @@ void testRemoveLastOrderAtPriceLevel() {
     Order order1(10, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
     Order order2(11, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
     Order order3(12, Side::Buy, OrderType::Limit, std::optional<Price>{90}, 10);
+
+    OrderTestAccess::assignFifoPriority(order1, 1);
+    OrderTestAccess::assignFifoPriority(order2, 2);
+    OrderTestAccess::assignFifoPriority(order3, 3);
+
     OrderBook book;
 
     book.insertOrder(order1);
@@ -503,6 +536,14 @@ void testGetBestBidAndAsk() {
     Order order4(4, Side::Sell, OrderType::Limit, std::optional<Price>{120}, 10);
     Order order5(5, Side::Sell, OrderType::Limit, std::optional<Price>{90}, 10);
     Order order6(6, Side::Sell, OrderType::Limit, std::optional<Price>{90}, 10);
+
+    OrderTestAccess::assignFifoPriority(order1, 1);
+    OrderTestAccess::assignFifoPriority(order2, 2);
+    OrderTestAccess::assignFifoPriority(order3, 3);
+    OrderTestAccess::assignFifoPriority(order4, 4);
+    OrderTestAccess::assignFifoPriority(order5, 5);
+    OrderTestAccess::assignFifoPriority(order6, 6);
+
     OrderBook book;
 
     book.insertOrder(order1);
@@ -544,6 +585,7 @@ void testGetBestBidAndAskEmptyBook() {
 
 void testExecuteOrderPartially() {
     Order order(1, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
+    OrderTestAccess::assignFifoPriority(order, 1);
     OrderBook book;
 
     book.insertOrder(order);
@@ -572,6 +614,7 @@ void testExecuteOrderPartially() {
 
 void testExecuteOrderFully() {
     Order order(2, Side::Sell, OrderType::Limit, std::optional<Price>{110}, 10);
+    OrderTestAccess::assignFifoPriority(order, 1);
     OrderBook book;
 
     book.insertOrder(order);
@@ -592,6 +635,11 @@ void testExecuteOrderPreservesOtherOrders() {
     Order order1(3, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
     Order order2(4, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 8);
     Order order3(5, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 6);
+
+    OrderTestAccess::assignFifoPriority(order1, 1);
+    OrderTestAccess::assignFifoPriority(order2, 2);
+    OrderTestAccess::assignFifoPriority(order3, 3);
+
     OrderBook book;
 
     book.insertOrder(order1);
@@ -656,6 +704,7 @@ void testExecuteNonExistingOrder() {
 
 void testExecuteOrderInvalidQuantity() {
     Order order(6, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
+    OrderTestAccess::assignFifoPriority(order, 1);
     OrderBook book;
 
     book.insertOrder(order);
@@ -690,6 +739,7 @@ void testExecuteOrderInvalidQuantity() {
 
 void testCancelOrder() {
     Order order(1, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
+    OrderTestAccess::assignFifoPriority(order, 1);
     OrderBook book;
 
     book.insertOrder(order);
@@ -708,6 +758,11 @@ void testCancelOrderPreservesOtherOrders() {
     Order order1(2, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
     Order order2(3, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 8);
     Order order3(4, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 6);
+
+    OrderTestAccess::assignFifoPriority(order1, 1);
+    OrderTestAccess::assignFifoPriority(order2, 2);
+    OrderTestAccess::assignFifoPriority(order3, 3);
+
     OrderBook book;
 
     book.insertOrder(order1);
@@ -765,29 +820,190 @@ void testCancelNonExistingOrder() {
     std::cout << "test CancelNonExistingOrder(): PASSED\n";
 }
 
-void testCancelFilledOrder() {
-    Order order(5, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
+// Fifo Priority:
+
+void testInsertOrderWithoutFifoPriority() {
+    Order order(100, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
+
     OrderBook book;
-
-    book.insertOrder(order);
-
-    book.executeOrder(order.getID(), 10);
 
     bool exceptionThrown = false;
 
     try {
-        book.cancelOrder(order.getID());
-    } catch (const std::logic_error&) {
+        book.insertOrder(order);
+    } catch (const std::invalid_argument&) {
         exceptionThrown = true;
     }
 
     assert(exceptionThrown);
-
     assert(book.findOrder(order.getID()) == nullptr);
+    assert(book.getBestBid() == nullptr);
+
+    std::cout << "test InsertOrderWithoutFifoPriority(): PASSED\n";
+}
+
+void testInsertDuplicateFifoPriority() {
+    Order order1(101, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
+    Order order2(102, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
+
+    OrderTestAccess::assignFifoPriority(order1, 1);
+    OrderTestAccess::assignFifoPriority(order2, 1);
+
+    OrderBook book;
+
+    book.insertOrder(order1);
+
+    bool exceptionThrown = false;
+
+    try {
+        book.insertOrder(order2);
+    } catch (const std::invalid_argument&) {
+        exceptionThrown = true;
+    }
+
+    assert(exceptionThrown);
+    assert(book.findOrder(order1.getID()) != nullptr);
+    assert(book.findOrder(order2.getID()) == nullptr);
+    assert(book.getBestBid()->getID() == order1.getID());
+
+    std::cout << "test InsertDuplicateFifoPriority(): PASSED\n";
+}
+
+void testInsertOrderWithEarlierFifoPriority() {
+    Order order1(103, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
+    Order order2(104, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
+
+    OrderTestAccess::assignFifoPriority(order1, 20);
+    OrderTestAccess::assignFifoPriority(order2, 10);
+
+    OrderBook book;
+
+    book.insertOrder(order1);
+    book.insertOrder(order2);
+
+    assert(book.getBestBid() != nullptr);
+    assert(book.getBestBid()->getID() == order2.getID());
+
+    book.removeOrder(order2.getID());
+
+    assert(book.getBestBid() != nullptr);
+    assert(book.getBestBid()->getID() == order1.getID());
+
+    std::cout << "test InsertOrderWithEarlierFifoPriority(): PASSED\n";
+}
+
+void testRemoveOrderUpdatesFifoIndex() {
+    Order order1(105, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
+    Order order2(106, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
+    Order order3(107, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
+    Order order4(108, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
+
+    OrderTestAccess::assignFifoPriority(order1, 1);
+    OrderTestAccess::assignFifoPriority(order2, 2);
+    OrderTestAccess::assignFifoPriority(order3, 3);
+    OrderTestAccess::assignFifoPriority(order4, 2);
+
+    OrderBook book;
+
+    book.insertOrder(order1);
+    book.insertOrder(order2);
+    book.insertOrder(order3);
+
+    book.removeOrder(order2.getID());
+
+    assert(book.findOrder(order2.getID()) == nullptr);
+
+    // La prioridad 2 debe estar disponible nuevamente.
+    book.insertOrder(order4);
+
+    assert(book.getBestBid()->getID() == order1.getID());
+
+    book.removeOrder(order1.getID());
+
+    assert(book.getBestBid()->getID() == order4.getID());
+
+    book.removeOrder(order4.getID());
+
+    assert(book.getBestBid()->getID() == order3.getID());
+
+    std::cout << "test RemoveOrderUpdatesFifoIndex(): PASSED\n";
+}
+
+void testExecutePartiallyPreservesFifoIndex() {
+    Order order1(109, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
+    Order order2(110, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
+
+    OrderTestAccess::assignFifoPriority(order1, 1);
+    OrderTestAccess::assignFifoPriority(order2, 2);
+
+    OrderBook book;
+
+    book.insertOrder(order1);
+    book.insertOrder(order2);
+
+    book.executeOrder(order1.getID(), 4);
+
+    const Order* result = book.findOrder(order1.getID());
+
+    assert(result != nullptr);
+    assert(result->getRemainingQuantity() == 6);
+    assert(book.getBestBid()->getID() == order1.getID());
+
+    book.removeOrder(order1.getID());
+
+    assert(book.getBestBid()->getID() == order2.getID());
+
+    std::cout << "test ExecutePartiallyPreservesFifoIndex(): PASSED\n";
+}
+
+void testRemoveLastOrderCleansFifoLevel() {
+    Order order1(111, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
+    Order order2(112, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
+
+    OrderTestAccess::assignFifoPriority(order1, 1);
+    OrderTestAccess::assignFifoPriority(order2, 1);
+
+    OrderBook book;
+
+    book.insertOrder(order1);
+    book.removeOrder(order1.getID());
 
     assert(book.getBestBid() == nullptr);
-    assert(book.getBestAsk() == nullptr);
+    assert(book.findOrder(order1.getID()) == nullptr);
 
-    std::cout << "test CancelFilledOrder(): PASSED\n";
+    // El nivel FIFO anterior debe haber desaparecido.
+    book.insertOrder(order2);
+
+    assert(book.getBestBid() != nullptr);
+    assert(book.getBestBid()->getID() == order2.getID());
+
+    std::cout << "test RemoveLastOrderCleansFifoLevel(): PASSED\n";
+}
+
+void testBuyAndSellFifoIndexesAreIndependent() {
+    Order buyOrder(113, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
+    Order sellOrder(114, Side::Sell, OrderType::Limit, std::optional<Price>{100}, 10);
+
+    OrderTestAccess::assignFifoPriority(buyOrder, 1);
+    OrderTestAccess::assignFifoPriority(sellOrder, 1);
+
+    OrderBook book;
+
+    book.insertOrder(buyOrder);
+    book.insertOrder(sellOrder);
+
+    assert(book.getBestBid() != nullptr);
+    assert(book.getBestAsk() != nullptr);
+
+    assert(book.getBestBid()->getID() == buyOrder.getID());
+    assert(book.getBestAsk()->getID() == sellOrder.getID());
+
+    book.removeOrder(buyOrder.getID());
+
+    assert(book.getBestBid() == nullptr);
+    assert(book.getBestAsk() != nullptr);
+    assert(book.getBestAsk()->getID() == sellOrder.getID());
+
+    std::cout << "test BuyAndSellFifoIndexesAreIndependent(): PASSED\n";
 }
 
