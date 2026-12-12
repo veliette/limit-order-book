@@ -9,6 +9,7 @@ using Price = std::int64_t;
 using Quantity = std::int64_t;
 using OrderID = std::int64_t;
 using Timestamp = std::chrono::system_clock::time_point;
+using FifoPriority = std::uint64_t;
 
 enum class OrderStatus { 
     Original,
@@ -16,6 +17,8 @@ enum class OrderStatus {
     Filled,
     Canceled
 };
+
+class OrderTestAccess;
 
 enum class Side {
     Buy,
@@ -37,6 +40,17 @@ private:
     Quantity originalQuantity;
     Quantity remainingQuantity;
     Timestamp timestamp;
+    std::optional<FifoPriority> fifoPriority;
+
+    void assignFifoPriority(FifoPriority priority) {
+        if (fifoPriority.has_value())
+            throw std::logic_error("FIFO priority already assigned.");
+
+        fifoPriority = priority;
+    }
+
+    friend class MatchingEngine;
+    friend class OrderTestAccess;
 public:
     Order(OrderID id, Side side, OrderType type, std::optional<Price> price, 
         Quantity originalQuantity)
@@ -47,7 +61,8 @@ public:
         price(price), 
         originalQuantity(originalQuantity),
         remainingQuantity(originalQuantity), 
-        timestamp(std::chrono::system_clock::now())
+        timestamp(std::chrono::system_clock::now()),
+        fifoPriority(std::nullopt)
     {
         if (side != Side::Buy && side != Side::Sell)
             throw std::invalid_argument("Invalid Order Side.");
@@ -94,6 +109,12 @@ public:
     const Timestamp& getTimestamp() const {
         return timestamp;
     }
+
+    std::optional<FifoPriority> getFifoPriority() const {
+        return fifoPriority;
+    }
+
+    bool canExecute(Quantity quantity) const;
 
     void execute(Quantity quantity) {
         if (status == OrderStatus::Filled || status == OrderStatus::Canceled)
