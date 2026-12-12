@@ -36,7 +36,8 @@ The simulator currently focuses on:
 - Limit and Market order types.
 - Order validation and lifecycle management.
 - Order Book organization by price level.
-- FIFO priority within each price level.
+- Explicit FIFO priority assignment and preservation across order removal and reinsertion.
+- Auxiliary ordered FIFO indexes for maintaining queue priority within price levels.
 - Order insertion, lookup, and removal.
 - Best bid and best ask retrieval.
 - Price-time priority during order matching.
@@ -59,7 +60,7 @@ The project does not currently include:
 
 The foundational order representation, OrderBook, Trade, and MatchingEngine components have been implemented and tested independently.
 
-Development is moving toward further integration, expanded market simulation, and performance analysis.
+Development is currently focused on strengthening the internal consistency and reliability of the OrderBook, expanding execution history management, and improving the simulator's architecture before moving toward broader market simulation and performance analysis.
 
 ### Implemented
 
@@ -87,6 +88,12 @@ Development is moving toward further integration, expanded market simulation, an
 - Order cancellation.
 - Internal order removal and location management.
 - Unit tests covering insertion, lookup, removal, execution, and cancellation.
+- Auxiliary ordered FIFO indexes for Buy and Sell price levels.
+- FIFO priority lookup using `std::map` and `lower_bound()`.
+- Preservation of FIFO priority when orders are removed and reinserted.
+- Synchronization between the main order book, FIFO indexes, and order lookup.
+- Exception-aware insertion with rollback to preserve internal consistency.
+- Unit tests covering FIFO ordering, reinsertion, index updates, and cleanup.
 
 **Trade**
 
@@ -127,7 +134,7 @@ Development is moving toward further integration, expanded market simulation, an
 The project is organized around four main components with distinct responsibilities:
 
 - **Order:** represents an individual order and manages its own attributes, execution state, and lifecycle.
-- **OrderBook:** stores active resting limit orders, organizes them by side and price level, and manages their insertion, lookup, execution, and cancellation.
+- **OrderBook:** stores active resting limit orders, organizes them by side and price level, and manages their insertion, lookup, execution, and cancellation. It also maintains auxiliary ordered FIFO indexes to preserve queue priority and support efficient order reinsertion.
 - **MatchingEngine:** processes incoming orders, identifies compatible resting orders, coordinates executions, and generates Trade records.
 - **Trade:** represents an individual execution between a buy order and a sell order, recording the corresponding order IDs, execution price, quantity, and timestamp.
 
