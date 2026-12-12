@@ -18,10 +18,10 @@ void MatchingEngine::processOrder(const Order& order) {
     OrderType type = order.getType();
     Side side = order.getSide();
 
+    Order incomingOrder = order;
+
     if (type == OrderType::Limit) {
         if (side == Side::Buy) {
-            Order incomingOrder = order;
-
             while (orderBook.getBestAsk() != nullptr && incomingOrder.getRemainingQuantity() > 0 &&
                 orderBook.getBestAsk()->getPrice().value() <= order.getPrice().value()) {
 
@@ -39,12 +39,7 @@ void MatchingEngine::processOrder(const Order& order) {
 
                 trades.push_back(trade);
             }
-
-            if (incomingOrder.getRemainingQuantity() > 0)
-                orderBook.insertOrder(incomingOrder);
         } else {
-            Order incomingOrder = order;
-
             while (orderBook.getBestBid() != nullptr && incomingOrder.getRemainingQuantity() > 0 &&
                 orderBook.getBestBid()->getPrice().value() >= order.getPrice().value()) {
                 
@@ -62,14 +57,11 @@ void MatchingEngine::processOrder(const Order& order) {
 
                 trades.push_back(trade);
             }
-
-            if (incomingOrder.getRemainingQuantity() > 0)
-                orderBook.insertOrder(incomingOrder);
         }
+        if (incomingOrder.getRemainingQuantity() > 0)
+            orderBook.insertOrder(incomingOrder);
     } else {
         if (side == Side::Buy) {
-            Order incomingOrder = order;
-
             while (orderBook.getBestAsk() != nullptr && incomingOrder.getRemainingQuantity() > 0) {
                 const Order *bestAsk = orderBook.getBestAsk();
                 
@@ -85,12 +77,7 @@ void MatchingEngine::processOrder(const Order& order) {
 
                 trades.push_back(trade);
             }
-
-            if (incomingOrder.getRemainingQuantity() > 0)
-                incomingOrder.cancel();
         } else {
-            Order incomingOrder = order;
-
             while (orderBook.getBestBid() != nullptr && incomingOrder.getRemainingQuantity() > 0) {
                 const Order *bestBid = orderBook.getBestBid();
                 
@@ -106,9 +93,8 @@ void MatchingEngine::processOrder(const Order& order) {
 
                 trades.push_back(trade);
             }
-
-            if (incomingOrder.getRemainingQuantity() > 0)
-                incomingOrder.cancel();
         }
+        if (incomingOrder.getRemainingQuantity() > 0)
+            incomingOrder.cancel();
     }
 }
