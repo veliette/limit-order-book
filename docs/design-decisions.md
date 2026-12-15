@@ -4,7 +4,7 @@ This document records important technical decisions made during the development 
 
 ## Decision Log
 
-### Decision 001 — Project Language
+### Decision 001. Project Language
 
 **Decision:**
 
@@ -16,7 +16,7 @@ C++ provides control over memory management and data structures, making it suita
 
 ---
 
-### Decision 002 — Integer-Based Price and Quantity Representation
+### Decision 002. Integer-Based Price and Quantity Representation
 
 **Decision:**
 
@@ -30,7 +30,7 @@ Prices are represented in integer units rather than floating-point monetary valu
 
 ---
 
-### Decision 003 — Encapsulation of Order State
+### Decision 003. Encapsulation of Order State
 
 **Decision:**
 
@@ -51,7 +51,7 @@ The order status is represented using the following states:
 
 ---
 
-### Decision 004 — Separate Buy and Sell Books
+### Decision 004. Separate Buy and Sell Books
 
 **Decision:**
 
@@ -65,7 +65,7 @@ Separating both sides simplifies best-price retrieval and prevents mixing orders
 
 ---
 
-### Decision 005 — Ordered Price Levels
+### Decision 005. Ordered Price Levels
 
 **Decision:**
 
@@ -84,7 +84,7 @@ This avoids searching through every price level to determine the best available 
 
 ---
 
-### Decision 006 — FIFO Priority Within Price Levels
+### Decision 006. FIFO Priority Within Price Levels
 
 **Decision:**
 
@@ -102,7 +102,7 @@ FIFO priority is maintained through the explicit priority ordering represented b
 
 ---
 
-### Decision 007 — Order Lookup Index
+### Decision 007. Order Lookup Index
 
 **Decision:**
 
@@ -124,7 +124,7 @@ This avoids searching through the book when an order needs to be located, execut
 
 ---
 
-### Decision 008 — Encapsulation of OrderBook
+### Decision 008. Encapsulation of OrderBook
 
 **Decision:**
 
@@ -144,7 +144,7 @@ Encapsulation ensures that insertion, removal, execution, and cancellation are c
 
 ---
 
-### Decision 009 — Controlled Order Access and Modification
+### Decision 009. Controlled Order Access and Modification
 
 **Decision:**
 
@@ -160,7 +160,7 @@ Restricting access to read-only pointers protects the consistency of the book an
 
 ---
 
-### Decision 010 — Order Removal and Internal Validation
+### Decision 010. Order Removal and Internal Validation
 
 **Decision:**
 
@@ -181,7 +181,7 @@ This distinction allows the public interface to remain tolerant while preserving
 
 ---
 
-### Decision 011 — OrderBook Owns Its Stored Orders
+### Decision 011. OrderBook Owns Its Stored Orders
 
 **Decision:**
 
@@ -197,7 +197,7 @@ This also means that changes to the original object do not automatically affect 
 
 ---
 
-### Decision 012 — Removing Completed and Canceled Orders
+### Decision 012. Removing Completed and Canceled Orders
 
 **Decision:**
 
@@ -215,7 +215,7 @@ The execution and cancellation operations therefore update both the order state 
 
 ---
 
-### Decision 013 — Separation of Matching Responsibilities
+### Decision 013. Separation of Matching Responsibilities
 
 **Decision:**
 
@@ -232,7 +232,7 @@ This separation prevents the OrderBook from becoming responsible for the complet
 
 ---
 
-### Decision 014 — Price-Time Priority During Matching
+### Decision 014. Price-Time Priority During Matching
 
 **Decision:**
 
@@ -246,13 +246,15 @@ For incoming Buy orders, the lowest compatible Sell price has priority.
 
 For incoming Sell orders, the highest compatible Buy price has priority.
 
-When multiple resting orders have the same price, FIFO order is preserved through the insertion order of the corresponding `std::list<Order>`.
+When multiple resting orders have the same price, FIFO order is determined by their assigned FifoPriority.
+
+The auxiliary ordered FIFO index identifies the correct insertion position in the corresponding std::list<Order>, preserving the original priority even when an order is reinserted.
 
 This combines the price ordering maintained by `std::map` with the time priority maintained by `std::list`.
 
 ---
 
-### Decision 015 — Execution at the Resting Order's Price
+### Decision 015. Execution at the Resting Order's Price
 
 **Decision:**
 
@@ -268,7 +270,7 @@ For example, if a resting Sell order has a price of 100 and an incoming Buy Limi
 
 ---
 
-### Decision 016 — Incoming Order Isolation
+### Decision 016. Incoming Order Isolation
 
 **Decision:**
 
@@ -286,7 +288,7 @@ It also ensures that the original order remains unchanged after processing.
 
 ---
 
-### Decision 017 — Handling Residual Incoming Quantities
+### Decision 017. Handling Residual Incoming Quantities
 
 **Decision:**
 
@@ -307,7 +309,7 @@ This distinction ensures that each order type follows its corresponding executio
 
 ---
 
-### Decision 018 — Separate Trade Representation
+### Decision 018. Separate Trade Representation
 
 **Decision:**
 
@@ -331,7 +333,7 @@ A single incoming order can match against multiple resting orders. Each individu
 
 ---
 
-### Decision 019 — MatchingEngine Maintains Trade History
+### Decision 019. MatchingEngine Maintains Trade History
 
 **Decision:**
 
@@ -353,7 +355,7 @@ Extended historical storage and persistent trade records are outside the current
 
 ---
 
-### Decision 020 — Non-Copyable MatchingEngine
+### Decision 020. Non-Copyable MatchingEngine
 
 **Decision:**
 
@@ -371,7 +373,11 @@ Disabling copying makes the ownership and reference relationship explicit and av
 
 ## Execution History
 
-### Decision 021 — Prepare-Before-Commit Strategy
+### Decision 021. Prepare-Before-Commit Strategy
+
+**Status:** Planned.
+
+**Decision:**
 
 Each trade execution must follow a preparation phase before modifying the state of the system.
 
@@ -389,7 +395,11 @@ This approach minimizes the possibility of failures after modifying the state of
 
 ---
 
-### Decision 022 — Prepare Order-to-Trade Index Entries Before Execution
+### Decision 022. Prepare Order-to-Trade Index Entries Before Execution Strategy
+
+**Status:** Planned.
+
+**Decision:**
 
 The `orderTradeIndex` entries for both participating orders must be prepared before executing a trade.
 
@@ -401,7 +411,11 @@ If preparation fails, newly created empty entries must be cleaned up, and neithe
 
 ---
 
-### Decision 023 — Reserve Trade History Capacity Before Commit
+### Decision 023. Reserve Trade History Capacity Before Commit Strategy
+
+**Status:** Partially implemented.
+
+**Decision:**
 
 The `trades` vector must reserve sufficient capacity before committing an execution.
 
@@ -417,7 +431,11 @@ This prevents unconfirmed Trades from appearing in the execution history and pre
 
 ---
 
-### Decision 024 — Separate Order Execution from Order Removal
+### Decision 024 — Separate Order Execution from Order Removal Strategy
+
+**Status:** Partially implemented.
+
+**Decision:**
 
 Order execution and removal from the OrderBook must be separate operations.
 
@@ -429,7 +447,11 @@ This separation allows the engine to control the transaction without losing cont
 
 ---
 
-### Decision 025 — Joint Execution of Both Participating Orders
+### Decision 025. Joint Execution of Both Participating Orders Strategy
+
+**Status:** Partially implemented.
+
+**Decision:**
 
 A Trade involves two orders: the incoming order and the resting order.
 
@@ -441,7 +463,11 @@ The incoming order continues to be processed through a local copy, preserving th
 
 ---
 
-### Decision 026 — Separate Execution Validation from Modification
+### Decision 026. Separate Execution Validation from Modification
+
+**Status:** Partially implemented — Order-level validation and execution methods implemented; transactional coordination pending.
+
+**Decision:**
 
 The Order class must provide two distinct operations:
 
@@ -460,7 +486,11 @@ The `execute()` method must retain its own validation to preserve Order invarian
 
 ---
 
-### Decision 027 — Validation Rules for canExecute()
+### Decision 027. Validation Rules for canExecute()
+
+**Status:** Implemented.
+
+**Decision:**
 
 `canExecute()` returns `false` when:
 
@@ -475,7 +505,11 @@ This method must never modify the order.
 
 ---
 
-### Decision 028 — Calculate Trade Data Once During Preparation
+### Decision 028. Calculate Trade Data Once During Preparation Strategy
+
+**Status:** Partially implemented.
+
+**Decision:**
 
 The execution quantity and price must be calculated once during the preparation phase.
 
@@ -493,7 +527,11 @@ This ensures that the quantities recorded in the Trade match the quantities dedu
 
 ---
 
-### Decision 029 — Non-Throwing Commit Phase
+### Decision 029. Non-Throwing Commit Phase Strategy
+
+**Status:** Planned.
+
+**Decision:**
 
 The transaction must perform all potentially throwing preparation operations before modifying the participating orders.
 
@@ -520,7 +558,11 @@ This approach minimizes the need for rollback by preventing failures after the t
 
 ## Execution History — Transaction Safety and Integrity
 
-### Decision 030. Temporary Copies for Transaction Preparation
+### Decision 030. Temporary Copies for Transaction Preparation Strategy
+
+**Status:** Planned.
+
+**Decision:**
 
 Temporary copies may be used during preparation to calculate and validate the expected resulting state without modifying the original orders.
 
@@ -532,7 +574,11 @@ Temporary copies are preparation tools only. They must not replace the original 
 
 ---
 
-### Decision 031. Safe Order Removal During Commit
+### Decision 031. Safe Order Removal During Commit Strategy
+
+**Status:** Partially implemented.
+
+**Decision:**
 
 OrderBook already handles order removal, empty price-level cleanup, and updates to its internal order index.
 
@@ -549,7 +595,11 @@ Order removal remains the responsibility of OrderBook.
 
 ---
 
-### Decision 032. Cleanup of Empty Index Entries
+### Decision 032. Cleanup of Empty Index Entries Strategy
+
+**Status:** Planned.
+
+**Decision:**
 
 Every entry in `orderTradeIndex` must contain at least one TradeID.
 
@@ -563,6 +613,10 @@ This preserves the invariant that the index contains only actual execution relat
 
 ### Decision 033. Order Acceptance Semantics
 
+**Status:** Partially implemented — unique OrderID registration implemented; acceptance semantics require verification.
+
+**Decision:**
+
 An order is considered accepted when:
 
 1. It passes the initial validation.
@@ -574,7 +628,11 @@ Order acceptance does not imply successful execution.
 
 ---
 
-### Decision 034. Error Handling and Recovery Policy
+### Decision 034. Error Handling and Recovery Policy Strategy
+
+**Status:** Planned.
+
+**Decision:**
 
 Errors are divided into two categories:
 
@@ -592,7 +650,11 @@ Previously committed Trades remain valid and are not rolled back.
 
 ---
 
-### Decision 035. Recoverable Error Classification
+### Decision 035. Recoverable Error Classification Strategy
+
+**Status:** Planned.
+
+**Decision:**
 
 Not every exception is considered recoverable.
 
@@ -608,7 +670,11 @@ The implementation must not catch arbitrary exceptions and continue processing w
 
 ---
 
-### Decision 036. Preparation Resource Tracking and Cleanup
+### Decision 036. Preparation Resource Tracking and Cleanup Strategy
+
+**Status:** Planned.
+
+**Decision:**
 
 Each Trade preparation must track the resources and index entries it creates.
 
@@ -622,7 +688,11 @@ Reserved capacity changes the internal storage capacity, not the logical content
 
 ---
 
-### Decision 037. TradePreparation Structure
+### Decision 037. TradePreparation Structure Strategy
+
+**Status:** Planned.
+
+**Decision:**
 
 A private auxiliary structure named `TradePreparation` will represent the temporary state required for one Trade transaction.
 
@@ -632,7 +702,11 @@ Its purpose is to organize the information needed to validate and execute a Trad
 
 ---
 
-### Decision 038. Transaction Management Ownership
+### Decision 038. Transaction Management Ownership Strategy
+
+**Status:** Planned.
+
+**Decision:**
 
 All Trade transaction management belongs to MatchingEngine.
 
@@ -652,7 +726,11 @@ OrderBook remains responsible for managing its internal order structures.
 
 ---
 
-### Decision 039. TradePreparation Data Scope
+### Decision 039. TradePreparation Data Scope Strategy
+
+**Status:** Planned.
+
+**Decision:**
 
 TradePreparation stores only the information required to prepare, validate, and commit a Trade.
 
@@ -673,6 +751,10 @@ It must not become a second representation of the participating orders.
 
 ### Decision 040. TradeID Assignment During Preparation
 
+**Status:** Partially implemented — TradeID generation from trades.size() implemented; preparation-phase assignment pending.
+
+**Decision:**
+
 TradeID is calculated during preparation using:
 
 `trades.size()`
@@ -687,6 +769,10 @@ This preserves consecutive TradeIDs without requiring an additional counter.
 
 ### Decision 041. TradeID Stability During Transaction
 
+**Status:** Implemented.
+
+**Decision:**
+
 No other operation may modify `trades` between preparation and commit.
 
 MatchingEngine processes orders sequentially, and the Trade history is modified only when a Trade is recorded.
@@ -695,17 +781,27 @@ Therefore, the candidate TradeID remains valid throughout the transaction.
 
 ---
 
-### Decision 042. Orders Without Executions
+### Decision 042. Order-to-Trade Index Registration
 
-An order that produces no Trades does not receive an entry in `orderTradeIndex`.
+**Status:** Implemented.
 
-`getTradesForOrder()` returns `std::nullopt` when no execution history exists for the requested OrderID.
+**Decision:**
 
-The order's ID remains reserved in `knownOrderIDs`, regardless of whether it generated executions.
+Every accepted order receives an entry in `orderTradeIndex`, even if it has not generated any Trades.
+
+- Newly accepted orders initially have an empty execution history.
+- Each committed Trade adds its TradeID to the corresponding buyer and seller entries.
+- The order's ID remains reserved in `knownOrderIDs`, regardless of whether it generated executions.
+
+This allows the MatchingEngine to distinguish between orders that have no execution history and OrderIDs that were never registered.
 
 ---
 
-### Decision 043. Trade History Consistency Invariants
+### Decision 043. Trade History Consistency Invariants Strategy
+
+**Status:** Planned.
+
+**Decision:**
 
 Every committed Trade must satisfy the following invariants:
 
@@ -720,6 +816,10 @@ These invariants must be verified through automated tests.
 ---
 
 ### Decision 044. Append-Only and Read-Only Trade History
+
+**Status:** Implemented.
+
+**Decision:**
 
 The public interface must not allow existing Trade history to be modified.
 
@@ -737,6 +837,10 @@ This preserves the integrity of the execution record.
 
 ### Decision 045. Invalid TradeID Query Handling
 
+**Status:** Implemented.
+
+**Decision:**
+
 `getTradeByID()` returns `nullptr` when the requested TradeID is outside the valid range of the Trade history.
 
 An invalid query does not throw an exception or modify the engine's state.
@@ -745,18 +849,27 @@ An invalid query does not throw an exception or modify the engine's state.
 
 ### Decision 046. Unknown Order History Query
 
+**Status:** Implemented.
+
+**Decision:**
+
 `getTradesForOrder()` returns `std::nullopt` when the requested OrderID has no entry in `orderTradeIndex`.
 
-This applies equally to:
+This distinguishes between:
 
-- Orders that were never accepted.
-- Orders that were accepted but generated no executions.
+- Orders that were never accepted, which return `std::nullopt`.
+- Orders that were accepted but generated no executions, which return an empty vector.
+- Orders that generated executions, which return a vector containing their TradeIDs.
 
 The query only retrieves execution relationships. It does not inspect `knownOrderIDs`.
 
 ---
 
-### Decision 047. Chronological Ordering Clarification
+### Decision 047. Chronological Ordering Clarification Strategy
+
+**Status:** Planned.
+
+**Decision:**
 
 The chronological order of the execution history is defined by Trade commit order, not necessarily by timestamp comparison.
 
@@ -766,7 +879,11 @@ This clarifies the existing chronological-order decisions without introducing a 
 
 ---
 
-### Decision 048. Transaction Integrity Testing
+### Decision 048. Transaction Integrity Testing Strategy
+
+**Status:** Planned.
+
+**Decision:**
 
 The testing plan must include transaction failure and consistency scenarios.
 
@@ -783,7 +900,11 @@ Controlled failure simulation, such as fault injection, should be considered for
 
 ---
 
-## Decision 049. Interrupted Order Preservation
+## Decision 049. Interrupted Order Preservation Strategy
+
+**Status:** Planned — not implemented.
+
+**Decision:**
 
 If a non-recoverable error occurs while processing an incoming order:
 
@@ -798,7 +919,11 @@ The MatchingEngine must retain enough information to recover the interrupted ord
 
 ---
 
-## Decision 050. Interrupted Order Resumption
+## Decision 050. Interrupted Order Resumption Strategy
+
+**Status:** Planned — not implemented.
+
+**Decision:**
 
 An interrupted order can be resumed from its remaining quantity.
 
@@ -812,7 +937,11 @@ The order must follow the normal matching rules for its original type and side.
 
 ---
 
-## Decision 051. Interrupted Order Recovery Ownership
+## Decision 051. Interrupted Order Recovery Ownership Strategy
+
+**Status:** Planned — not implemented.
+
+**Decision:**
 
 The MatchingEngine is solely responsible for managing interrupted orders and their recovery.
 
@@ -826,7 +955,11 @@ No separate recovery manager is required.
 
 ---
 
-## Decision 052. Market Order Resumption Semantics
+## Decision 052. Market Order Resumption Semantics Strategy
+
+**Status:** Planned — not implemented.
+
+**Decision:**
 
 An interrupted Market Order retains its original order type when resumed.
 
@@ -840,7 +973,11 @@ Cancellation due to insufficient liquidity only occurs after a normal completion
 
 ---
 
-## Decision 053. Limit Order Resumption Semantics
+## Decision 053. Limit Order Resumption Semantics Strategy
+
+**Status:** Planned — not implemented.
+
+**Decision:**
 
 An interrupted Limit Order retains its original order type, side, limit price, and remaining quantity.
 
@@ -853,7 +990,11 @@ When resumed:
 
 ---
 
-## Decision 054. FIFO Priority Preservation During Resumption
+## Decision 054. FIFO Priority Preservation During Resumption Strategy
+
+**Status:** Planned — not implemented.
+
+**Decision:**
 
 An interrupted Limit Order preserves its original FIFO priority.
 
@@ -867,7 +1008,11 @@ The system must preserve enough priority information to reconstruct the order's 
 
 ---
 
-## Decision 055. Repeated Interruption and Engine Availability
+## Decision 055. Repeated Interruption and Engine Availability Strategy
+
+**Status:** Planned — not implemented.
+
+**Decision:**
 
 If an interrupted order encounters another non-recoverable error during resumption:
 
@@ -882,7 +1027,11 @@ The MatchingEngine must support repeated recovery attempts without losing the co
 
 ---
 
-## Decision 056. Interrupted Order Preservation Under Resource Exhaustion
+## Decision 056. Interrupted Order Preservation Under Resource Exhaustion Strategy
+
+**Status:** Planned — not implemented.
+
+**Decision:**
 
 - The MatchingEngine must preserve interrupted orders after non-recoverable errors whenever sufficient resources are available.
 - `std::bad_alloc` is an explicit exception to this preservation guarantee.
@@ -892,7 +1041,11 @@ The MatchingEngine must support repeated recovery attempts without losing the co
 
 ---
 
-## Decision 057. Interrupted Order Storage Structure
+## Decision 057. Interrupted Order Storage Structure Strategy
+
+**Status:** Planned — not implemented.
+
+**Decision:**
 
 The MatchingEngine maintains an `interruptedOrders` container:
 
@@ -913,7 +1066,11 @@ struct InterruptedOrder {
 
 ---
 
-## Decision 058. Interrupted Order Removal After Resumption
+## Decision 058. Interrupted Order Removal After Resumption Strategy
+
+**Status:** Planned — not implemented.
+
+**Decision:**
 
 An order is removed from `interruptedOrders` only after its resumption completes normally.
 
@@ -927,6 +1084,10 @@ An order is removed from `interruptedOrders` only after its resumption completes
 ---
 
 ## Decision 059. Global FIFO Priority Sequence
+
+**Status:** Partially Implemented — FIFO sequence implemented; overflow protection pending.
+
+**Decision:**
 
 The MatchingEngine uses one global FIFO priority sequence rather than independent counters for each price level.
 
@@ -942,6 +1103,10 @@ Priority assignment occurs upon an order's first insertion into the OrderBook, a
 ---
 
 ## Decision 060. FIFO Priority Stored in Order
+
+**Status:** Partially Implemented — FIFO priority storage and assignment implemented; interruption and resumption preservation pending.
+
+**Decision:**
 
 - `Order` stores its FIFO priority as an optional property.
 - `OrderID` and `FifoPriority` are independent properties with different purposes.
@@ -959,6 +1124,10 @@ A dedicated type is used:
 
 ## Decision 061. FIFO Priority Exhaustion
 
+**Status:** Planned — not implemented.
+
+**Decision:**
+
 The global FIFO priority sequence must never overflow or reuse an existing priority.
 
 - The system must detect when no further valid priority can be assigned.
@@ -973,6 +1142,10 @@ The behavior when an order has already produced committed executions but cannot 
 
 ## Decision 062. FIFO Priority Assignment Upon First Book Entry
 
+**Status:** Partially Implemented — first book-entry assignment implemented; interrupted-order preservation pending.
+
+**Decision:**
+
 - An order receives FIFO priority when it first enters the OrderBook.
 - An order that is fully executed without resting in the book never receives FIFO priority.
 - An order that partially executes before resting receives its priority when its remaining quantity is first inserted.
@@ -983,6 +1156,10 @@ The behavior when an order has already produced committed executions but cannot 
 ---
 
 ## Decision 063. Optional FIFO Priority in Order
+
+**Status:** Partially Implemented — optional FIFO priority implemented; interruption and resumption preservation pending.
+
+**Decision:**
 
 `Order` stores:
 
@@ -996,20 +1173,27 @@ The behavior when an order has already produced committed executions but cannot 
 
 ---
 
-## Decision 064. Efficient FIFO Reinsertion Investigation
+## Decision 064. Efficient FIFO Reinsertion Using an Auxiliary Ordered Index
+
+**Status:** Implemented — auxiliary ordered FIFO index selected and implemented.
+
+**Decision:**
 
 The OrderBook must support reinserting interrupted orders according to their original FIFO priority.
 
 - Reinsertion should avoid linear traversal of a price-level list whenever possible.
 - The existing `std::list` and `orderLookup` architecture should be preserved if feasible.
 - An auxiliary FIFO index may be introduced if it provides efficient position lookup.
-- Any additional index must remain consistent with `buyBook`, `sellBook`, and `orderLookup`.
+- The auxiliary FIFO index must remain consistent with `buyBook`, `sellBook`, and `orderLookup`.
 - The complexity, memory overhead, and maintenance cost of any additional structure must be evaluated before implementation.
-- No particular auxiliary data structure is mandated until the investigation is complete.
 
 ---
 
-## Decision 065 — Auxiliary Ordered FIFO Index per Price Level
+## Decision 065. Auxiliary Ordered FIFO Index per Price Level
+
+**Status:** Implemented.
+
+**Decision:**
 
 The OrderBook will preserve its existing primary structures:
 
@@ -1017,7 +1201,7 @@ The OrderBook will preserve its existing primary structures:
 - `std::map<Price, std::list<Order>>` for sell orders.
 - `orderLookup` for average O(1) order lookup by `OrderID`.
 
-An auxiliary ordered FIFO index will be added for each side and price level.
+An auxiliary ordered FIFO index is maintained for each side and price level.
 
 The index will contain every order currently resting in the corresponding price level, ordered by its `FifoPriority`.
 
@@ -1040,7 +1224,11 @@ The inner map associates each FIFO priority with an iterator pointing to the cor
 
 ---
 
-## Decision 066 — FIFO Index Does Not Assign Priorities
+## Decision 066. FIFO Index Does Not Assign Priorities
+
+**Status:** Implemented.
+
+**Decision:**
 
 The auxiliary FIFO index is responsible only for maintaining the order of existing FIFO priorities.
 
@@ -1048,11 +1236,13 @@ It does not generate or assign priorities.
 
 A new FIFO priority is assigned when an order first enters the OrderBook, according to Decisions 62 and 63.
 
-An interrupted order that already has a FIFO priority must preserve it when resumed.
-
 ---
 
-## Decision 067 — FIFO Index Membership
+## Decision 067. FIFO Index Membership
+
+**Status:** Partially Implemented — active OrderBook membership implemented; interrupted-order membership transitions pending.
+
+**Decision:**
 
 An order must have an entry in its price-level FIFO index if and only if it is currently resting in the corresponding OrderBook price level.
 
@@ -1067,7 +1257,11 @@ Therefore:
 
 ---
 
-## Decision 068 — FIFO Reinsertion Lookup
+## Decision 068. FIFO Reinsertion Lookup
+
+**Status:** Implemented.
+
+**Decision:**
 
 To reinsert an order into a price level, the FIFO index will use `lower_bound()` with the order's preserved `FifoPriority`.
 
@@ -1081,7 +1275,11 @@ The expected lookup complexity is O(log n), where n is the number of resting ord
 
 ---
 
-## Decision 069 — FIFO Priority Uniqueness Validation
+## Decision 069. FIFO Priority Uniqueness Validation
+
+**Status:** Implemented.
+
+**Decision:**
 
 The OrderBook must enforce FIFO priority uniqueness within each price level.
 
@@ -1093,7 +1291,9 @@ An insertion with a duplicate FIFO priority at the same price level must be reje
 
 ---
 
-### Decision 070 — Synchronized FIFO Index Insertion and Rollback
+### Decision 070. Synchronized FIFO Index Insertion and Rollback
+
+**Status:** Implemented.
 
 **Decision:**
 
