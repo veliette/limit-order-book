@@ -40,6 +40,10 @@ void testBuyLimitMatchesBestAskFirst();
 void testSellLimitMatchesBestBidFirst();
 void testFIFOWhenMultipleOrdersHaveSamePrice();
 void testIncomingOrderFullyFilledAcrossMultipleLevels();
+//   ID:
+void testProcessOrderUniqueID();
+void testProcessOrderDuplicateID();
+void testProcessOrderDuplicateIDAfterMarketOrder();
 
 int main() {
 
@@ -91,6 +95,12 @@ int main() {
     testSellLimitMatchesBestBidFirst();
     testFIFOWhenMultipleOrdersHaveSamePrice();
     testIncomingOrderFullyFilledAcrossMultipleLevels();
+
+    //   ID:
+
+    testProcessOrderUniqueID();
+    testProcessOrderDuplicateID();
+    testProcessOrderDuplicateIDAfterMarketOrder();
 
     return 0;
 }
@@ -173,7 +183,7 @@ void testBuyLimitMatchesSellLimit() {
     Order sell(1, Side::Sell, OrderType::Limit, std::optional<Price>{100}, 50);
     Order buy(2, Side::Buy, OrderType::Limit, std::optional<Price>{110}, 50);
 
-    book.insertOrder(sell);
+    engine.processOrder(sell);
     engine.processOrder(buy);
 
     assert(book.getBestAsk() == nullptr);
@@ -192,7 +202,7 @@ void testSellLimitMatchesBuyLimit() {
     Order buy(1, Side::Buy, OrderType::Limit, std::optional<Price>{110}, 50);
     Order sell(2, Side::Sell, OrderType::Limit, std::optional<Price>{100}, 50);
 
-    book.insertOrder(buy);
+    engine.processOrder(buy);
     engine.processOrder(sell);
 
     assert(book.getBestBid() == nullptr);
@@ -211,7 +221,7 @@ void testBuyMarketMatchesSellLimit() {
     Order sell(1, Side::Sell, OrderType::Limit, std::optional<Price>{100}, 50);
     Order buy(2, Side::Buy, OrderType::Market, std::nullopt, 50);
 
-    book.insertOrder(sell);
+    engine.processOrder(sell);
     engine.processOrder(buy);
 
     assert(book.getBestAsk() == nullptr);
@@ -228,7 +238,7 @@ void testSellMarketMatchesBuyLimit() {
     Order buy(1, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 50);
     Order sell(2, Side::Sell, OrderType::Market, std::nullopt, 50);
 
-    book.insertOrder(buy);
+    engine.processOrder(buy);
     engine.processOrder(sell);
 
     assert(book.getBestBid() == nullptr);
@@ -247,7 +257,7 @@ void testPartialExecution() {
     Order sell(1, Side::Sell, OrderType::Limit, std::optional<Price>{100}, 100);
     Order buy(2, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 40);
 
-    book.insertOrder(sell);
+    engine.processOrder(sell);
     engine.processOrder(buy);
 
     assert(book.getBestAsk() != nullptr);
@@ -268,8 +278,8 @@ void testIncomingOrderMatchesMultipleRestingOrders() {
     Order sell2(2, Side::Sell, OrderType::Limit, std::optional<Price>{100}, 30);
     Order buy(3, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 50);
 
-    book.insertOrder(sell1);
-    book.insertOrder(sell2);
+    engine.processOrder(sell1);
+    engine.processOrder(sell2);
     engine.processOrder(buy);
 
     assert(engine.getTrades().size() == 2);
@@ -288,7 +298,7 @@ void testRemainingLimitOrderRestsInOrderBook() {
     Order sell(1, Side::Sell, OrderType::Limit, std::optional<Price>{100}, 30);
     Order buy(2, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 50);
 
-    book.insertOrder(sell);
+    engine.processOrder(sell);
     engine.processOrder(buy);
 
     assert(book.getBestBid() != nullptr);
@@ -306,7 +316,7 @@ void testMarketOrderRemainderIsCanceled() {
     Order sell(1, Side::Sell, OrderType::Limit, std::optional<Price>{100}, 30);
     Order buy(2, Side::Buy, OrderType::Market, std::nullopt, 50);
 
-    book.insertOrder(sell);
+    engine.processOrder(sell);
     engine.processOrder(buy);
 
     assert(book.getBestAsk() == nullptr);
@@ -327,7 +337,7 @@ void testTradePriceUsesRestingOrderPrice() {
     Order sell(1, Side::Sell, OrderType::Limit, std::optional<Price>{100}, 50);
     Order buy(2, Side::Buy, OrderType::Limit, std::optional<Price>{120}, 50);
 
-    book.insertOrder(sell);
+    engine.processOrder(sell);
     engine.processOrder(buy);
 
     assert(engine.getTrades().size() == 1);
@@ -343,7 +353,7 @@ void testTradeIDsAreCorrect() {
     Order sell(1, Side::Sell, OrderType::Limit, std::optional<Price>{100}, 50);
     Order buy(2, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 50);
 
-    book.insertOrder(sell);
+    engine.processOrder(sell);
     engine.processOrder(buy);
 
     assert(engine.getTrades()[0].getBuyOrderID() == 2);
@@ -360,8 +370,8 @@ void testMultipleTradesAreStoredInOrder() {
     Order sell2(2, Side::Sell, OrderType::Limit, std::optional<Price>{105}, 30);
     Order buy(3, Side::Buy, OrderType::Limit, std::optional<Price>{110}, 50);
 
-    book.insertOrder(sell1);
-    book.insertOrder(sell2);
+    engine.processOrder(sell1);
+    engine.processOrder(sell2);
     engine.processOrder(buy);
 
     assert(engine.getTrades().size() == 2);
@@ -444,7 +454,7 @@ void testFullyFilledRestingOrderIsRemoved() {
     Order sell(1, Side::Sell, OrderType::Limit, std::optional<Price>{100}, 50);
     Order buy(2, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 50);
 
-    book.insertOrder(sell);
+    engine.processOrder(sell);
     engine.processOrder(buy);
 
     assert(book.findOrder(1) == nullptr);
@@ -459,7 +469,7 @@ void testPartiallyFilledRestingOrderRemainsInBook() {
     Order sell(1, Side::Sell, OrderType::Limit, std::optional<Price>{100}, 100);
     Order buy(2, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 40);
 
-    book.insertOrder(sell);
+    engine.processOrder(sell);
     engine.processOrder(buy);
 
     const Order* remaining = book.findOrder(1);
@@ -480,7 +490,7 @@ void testNoMatchWhenBuyLimitBelowBestAsk() {
     Order sell(1, Side::Sell, OrderType::Limit, std::optional<Price>{110}, 50);
     Order buy(2, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 50);
 
-    book.insertOrder(sell);
+    engine.processOrder(sell);
     engine.processOrder(buy);
 
     const Order *found1 = book.findOrder(1);
@@ -508,7 +518,7 @@ void testNoMatchWhenSellLimitAboveBestBid() {
     Order buy(1, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 50);
     Order sell(2, Side::Sell, OrderType::Limit, std::optional<Price>{110}, 50);
 
-    book.insertOrder(buy);
+    engine.processOrder(buy);
     engine.processOrder(sell);
 
     const Order *found1 = book.findOrder(1);
@@ -537,8 +547,8 @@ void testBuyLimitMatchesBestAskFirst() {
     Order sell2(2, Side::Sell, OrderType::Limit, std::optional<Price>{100}, 40);
     Order buy(3, Side::Buy, OrderType::Limit, std::optional<Price>{120}, 50);
 
-    book.insertOrder(sell1);
-    book.insertOrder(sell2);
+    engine.processOrder(sell1);
+    engine.processOrder(sell2);
     engine.processOrder(buy);
 
     const Order *found1 = book.findOrder(1);
@@ -578,8 +588,8 @@ void testSellLimitMatchesBestBidFirst() {
     Order buy2(2, Side::Buy, OrderType::Limit, std::optional<Price>{110}, 40);
     Order sell(3, Side::Sell, OrderType::Limit, std::optional<Price>{90}, 50);
 
-    book.insertOrder(buy1);
-    book.insertOrder(buy2);
+    engine.processOrder(buy1);
+    engine.processOrder(buy2);
     engine.processOrder(sell);
 
     const Order *found1 = book.findOrder(1);
@@ -620,9 +630,9 @@ void testFIFOWhenMultipleOrdersHaveSamePrice() {
     Order sell3(3, Side::Sell, OrderType::Limit, std::optional<Price>{100}, 40);
     Order buy(4, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 35);
 
-    book.insertOrder(sell1);
-    book.insertOrder(sell2);
-    book.insertOrder(sell3);
+    engine.processOrder(sell1);
+    engine.processOrder(sell2);
+    engine.processOrder(sell3);
     engine.processOrder(buy);
 
     const Order *found1 = book.findOrder(1);
@@ -671,9 +681,9 @@ void testIncomingOrderFullyFilledAcrossMultipleLevels() {
     Order sell3(3, Side::Sell, OrderType::Limit, std::optional<Price>{110}, 40);
     Order buy(4, Side::Buy, OrderType::Limit, std::optional<Price>{110}, 70);
 
-    book.insertOrder(sell1);
-    book.insertOrder(sell2);
-    book.insertOrder(sell3);
+    engine.processOrder(sell1);
+    engine.processOrder(sell2);
+    engine.processOrder(sell3);
     engine.processOrder(buy);
 
     const Order *found1 = book.findOrder(1);
@@ -713,3 +723,74 @@ void testIncomingOrderFullyFilledAcrossMultipleLevels() {
     std::cout << "test IncomingOrderFullyFilledAcrossMultipleLevels(): PASSED\n";
 }
 
+//   ID:
+
+void testProcessOrderUniqueID() {
+    OrderBook book;
+    MatchingEngine engine(book);
+
+    Order order(100, Side::Sell, OrderType::Limit, std::optional<Price>{100}, 10);
+
+    engine.processOrder(order);
+
+    const Order *found = book.findOrder(order.getID());
+
+    assert(found != nullptr);
+    assert(found->getStatus() == OrderStatus::Original);
+    assert(found->getID() == 100);
+    assert(found->getSide() == Side::Sell);
+    assert(found->getType() == OrderType::Limit);
+    assert(found->getPrice().value() == 100);
+    assert(found->getOriginalQuantity() == 10);
+    assert(found->getRemainingQuantity() == 10);
+
+    std::cout << "test ProcessOrderUniqueID(): PASSED\n";
+}
+
+void testProcessOrderDuplicateID() {
+    OrderBook book;
+    MatchingEngine engine(book);
+
+    Order order1(100, Side::Sell, OrderType::Limit, std::optional<Price>{100}, 10);
+    Order order2(100, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
+
+    engine.processOrder(order1);
+
+    bool exceptionThrown = false;
+
+    try {
+        engine.processOrder(order2);
+    } catch (const std::invalid_argument&) {
+        exceptionThrown = true;
+    }
+
+    assert(exceptionThrown);
+    assert(book.findOrder(100)->getSide() == Side::Sell);
+
+    std::cout << "test ProcessOrderDuplicateID(): PASSED\n";
+}
+
+void testProcessOrderDuplicateIDAfterMarketOrder() {
+    OrderBook book;
+    MatchingEngine engine(book);
+
+    Order order1(100, Side::Sell, OrderType::Market, std::nullopt, 10);
+    Order order2(100, Side::Buy, OrderType::Market, std::nullopt, 10);
+
+    engine.processOrder(order1);
+
+    assert(book.findOrder(100) == nullptr);
+
+    bool exceptionThrown = false;
+
+    try {
+        engine.processOrder(order2);
+    } catch (const std::invalid_argument&) {
+        exceptionThrown = true;
+    }
+
+    assert(exceptionThrown);
+    assert(book.findOrder(100) == nullptr);
+
+    std::cout << "test ProcessOrderDuplicateIDAfterMarketOrder(): PASSED\n";
+}
