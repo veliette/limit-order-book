@@ -8,6 +8,8 @@
 
 struct OrderBook {
 private:
+    friend class OrderBookTestAccess;
+
     struct OrderLocation {
         Side side;
         Price price;
@@ -24,6 +26,7 @@ private:
     
     void insertIntoBook(const Order& order);
     void removeOrderStrict(OrderID id);
+    void validateOrderRemoval(OrderID id) const;
 public:
     void insertOrder(const Order& order);
     const Order *findOrder(OrderID id) const;
