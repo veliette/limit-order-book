@@ -12,6 +12,19 @@ public:
     }
 };
 
+class OrderBookTestAccess {
+public:
+    static void removeFifoEntry(OrderBook& book, Side side, Price price, FifoPriority priority) {
+        auto& fifoIndex = (side == Side::Buy) ? book.buyFifoIndex : book.sellFifoIndex;
+        auto level = fifoIndex.find(price);
+
+        if (level == fifoIndex.end())
+            return;
+
+        level->second.erase(priority);
+    }
+};
+
 // InsertOrder():
 void testInsertOrdersSamePriceFIFO();
 void testInsertOrdersDifferentPrices();
@@ -48,6 +61,10 @@ void testRemoveOrderUpdatesFifoIndex();
 void testExecutePartiallyPreservesFifoIndex();
 void testRemoveLastOrderCleansFifoLevel();
 void testBuyAndSellFifoIndexesAreIndependent();
+// Prevalidation:
+void testExecuteOrderPrevalidationFailure();
+void testExecuteOrderPrevalidationFailurePreservesOtherOrders();
+
 
 int main() {
 
@@ -100,6 +117,11 @@ int main() {
     testExecutePartiallyPreservesFifoIndex();
     testRemoveLastOrderCleansFifoLevel();
     testBuyAndSellFifoIndexesAreIndependent();
+
+    // Test Prevalidation:
+
+    testExecuteOrderPrevalidationFailure();
+    testExecuteOrderPrevalidationFailurePreservesOtherOrders();
 
     return 0;
 }
@@ -1005,5 +1027,77 @@ void testBuyAndSellFifoIndexesAreIndependent() {
     assert(book.getBestAsk()->getID() == sellOrder.getID());
 
     std::cout << "test BuyAndSellFifoIndexesAreIndependent(): PASSED\n";
+}
+
+// Prevalidation:
+
+void testExecuteOrderPrevalidationFailure() {
+    OrderBook book;
+
+    Order order(200, Side::Buy, OrderType::Limit, Price{100}, 10);
+    OrderTestAccess::assignFifoPriority(order, 1);
+
+    book.insertOrder(order);
+    OrderBookTestAccess::removeFifoEntry(book, Side::Buy, 100, 1);
+
+    bool exceptionThrown = false;
+
+    try {
+        book.executeOrder(200, 10);
+    }
+    catch (const std::logic_error&) {
+        exceptionThrown = true;
+    }
+
+    assert(exceptionThrown);
+
+    const Order* found = book.findOrder(200);
+
+    assert(found != nullptr);
+    assert(found->getRemainingQuantity() == 10);
+    assert(found->getStatus() == OrderStatus::Original);
+
+    std::cout << "test ExecuteOrderPrevalidationFailure(): PASSED\n";
+}
+
+void testExecuteOrderPrevalidationFailurePreservesOtherOrders() {
+    OrderBook book;
+
+    Order first(200, Side::Buy, OrderType::Limit, Price{100}, 10);
+    Order second(201, Side::Buy, OrderType::Limit, Price{100}, 15);
+
+    OrderTestAccess::assignFifoPriority(first, 1);
+    OrderTestAccess::assignFifoPriority(second, 2);
+
+    book.insertOrder(first);
+    book.insertOrder(second);
+
+    OrderBookTestAccess::removeFifoEntry(
+        book, Side::Buy, 100, 1
+    );
+
+    bool exceptionThrown = false;
+
+    try {
+        book.executeOrder(200, 10);
+    }
+    catch (const std::logic_error&) {
+        exceptionThrown = true;
+    }
+
+    assert(exceptionThrown);
+
+    const Order* foundFirst = book.findOrder(200);
+    const Order* foundSecond = book.findOrder(201);
+
+    assert(foundFirst != nullptr);
+    assert(foundFirst->getRemainingQuantity() == 10);
+    assert(foundFirst->getStatus() == OrderStatus::Original);
+
+    assert(foundSecond != nullptr);
+    assert(foundSecond->getRemainingQuantity() == 15);
+    assert(foundSecond->getStatus() == OrderStatus::Original);
+
+    std::cout << "test ExecuteOrderPrevalidationFailurePreservesOtherOrders(): PASSED\n";
 }
 
