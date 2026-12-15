@@ -72,6 +72,8 @@ public:
             throw std::invalid_argument("Market Order with Price.");
         if (type == OrderType::Limit && !price.has_value())
             throw std::invalid_argument("Limit Order without Price.");
+        if (id <= 0)
+            throw std::invalid_argument("Not positive ID.");
         if (price.has_value() && price.value() <= 0)
             throw std::invalid_argument("Not positive Price.");
         if (originalQuantity <= 0)
@@ -114,15 +116,22 @@ public:
         return fifoPriority;
     }
 
-    bool canExecute(Quantity quantity) const;
+    bool canExecute(Quantity quantity) const {
+        if (status == OrderStatus::Filled || status == OrderStatus::Canceled)
+            return false;
+        if (quantity <= 0 || quantity > remainingQuantity)
+            return false;
+
+        return true;
+    }
 
     void execute(Quantity quantity) {
         if (status == OrderStatus::Filled || status == OrderStatus::Canceled)
             throw std::logic_error("Cannot execute a terminal order.");
-        if (0 < quantity && quantity <= remainingQuantity)
-            remainingQuantity -= quantity;
-        else
-            throw std::invalid_argument("Cannot execute a not-valid quantity.");
+        if (!canExecute(quantity))
+            throw std::invalid_argument("Cannot execute this quantity.");
+        
+        remainingQuantity -= quantity;
         
         if (remainingQuantity == 0)
             status = OrderStatus::Filled;
