@@ -20,11 +20,18 @@ void testExecuteInvalidFilledOrder();
 void testExecuteInvalidZeroQuantity();
 void testExecuteInvalidNegativeQuantity();
 void testExecuteInvalidExceedingQuantity();
+// CanExecute():
+void testCanExecuteValidQuantity();
+void testCanExecuteInvalidQuantity();
+void testCanExecuteTerminalOrder();
 // Cancel():
 void testCancelOriginalOrder();
 void testCancelPartiallyFilledOrder();
 void testCancelInvalidFilledOrder();
 void testCancelInvalidCanceledOrder();
+// ID:
+void testConstructorInvalidZeroID();
+void testConstructorInvalidNegativeID();
 
 int main() {
 
@@ -47,12 +54,23 @@ int main() {
     testExecuteInvalidNegativeQuantity();
     testExecuteInvalidExceedingQuantity();
 
+    // Test CanExecute():
+
+    testCanExecuteValidQuantity();
+    testCanExecuteInvalidQuantity();
+    testCanExecuteTerminalOrder();
+
     // Test Cancel():
 
     testCancelOriginalOrder();
     testCancelPartiallyFilledOrder();
     testCancelInvalidFilledOrder();
     testCancelInvalidCanceledOrder();
+
+    // Test ID:
+
+    testConstructorInvalidZeroID();
+    testConstructorInvalidNegativeID();
 
     return 0;
     }
@@ -76,7 +94,7 @@ void testOrderConstruction() {
     assert(order.getTimestamp() >= before);
     assert(order.getTimestamp() <= after);
 
-    std::cout << "test Order Construction: PASSED\n";
+    std::cout << "test OrderConstruction(): PASSED\n";
 }
 
 void testInvalidLimitOrderConstruction() {
@@ -91,7 +109,7 @@ void testInvalidLimitOrderConstruction() {
 
     assert(exceptionThrown);
 
-    std::cout << "test Invalid Limit Order Construction: PASSED\n";
+    std::cout << "test InvalidLimitOrderConstruction(): PASSED\n";
 }
 
 void testInvalidMarketOrderConstruction() {
@@ -106,7 +124,7 @@ void testInvalidMarketOrderConstruction() {
 
     assert(exceptionThrown);
 
-    std::cout << "test Invalid Market Order Construction: PASSED\n";
+    std::cout << "test InvalidMarketOrderConstruction(): PASSED\n";
 }
 
 void testInvalidZeroPriceConstruction() {
@@ -121,7 +139,7 @@ void testInvalidZeroPriceConstruction() {
 
     assert(exceptionThrown);
 
-    std::cout << "test Invalid Zero Price Construction: PASSED\n";
+    std::cout << "test InvalidZeroPriceConstruction(): PASSED\n";
 }
 
 void testInvalidNegativePriceConstruction() {
@@ -136,7 +154,7 @@ void testInvalidNegativePriceConstruction() {
 
     assert(exceptionThrown);
 
-    std::cout << "test Invalid Negative Price Construction: PASSED\n";
+    std::cout << "test InvalidNegativePriceConstruction(): PASSED\n";
 }
 
 void testInvalidZeroQuantityConstruction() {
@@ -151,7 +169,7 @@ void testInvalidZeroQuantityConstruction() {
 
     assert(exceptionThrown);
 
-    std::cout << "test Invalid Zero Quantity Construction: PASSED\n";
+    std::cout << "test InvalidZeroQuantityConstruction(): PASSED\n";
 }
 
 void testInvalidNegativeQuantityConstruction() {
@@ -166,7 +184,7 @@ void testInvalidNegativeQuantityConstruction() {
 
     assert(exceptionThrown);
 
-    std::cout << "test Invalid Negative Quantity Construction: PASSED\n";
+    std::cout << "test InvalidNegativeQuantityConstruction(): PASSED\n";
 }
 
 // Execute():
@@ -181,7 +199,7 @@ void testPartiallyFilledExecute() {
     assert(order.getOriginalQuantity() == 10);
     assert(order.getRemainingQuantity() == 6);
 
-    std::cout << "test Partially Filled Execute(): PASSED\n";
+    std::cout << "test PartiallyFilledExecute(): PASSED\n";
 }
 
 void testFilledExecute() {
@@ -194,7 +212,7 @@ void testFilledExecute() {
     assert(order.getOriginalQuantity() == 10);
     assert(order.getRemainingQuantity() == 0);
 
-    std::cout << "test Filled Execute(): PASSED\n";
+    std::cout << "test FilledExecute(): PASSED\n";
 }
 
 void testExecuteInvalidFilledOrder() {
@@ -212,7 +230,7 @@ void testExecuteInvalidFilledOrder() {
 
     assert(exceptionThrown);
 
-    std::cout << "test Execute() Invalid Filled Order: PASSED\n";
+    std::cout << "test ExecuteInvalidFilledOrder(): PASSED\n";
 }
 
 void testExecuteInvalidZeroQuantity() {
@@ -228,7 +246,7 @@ void testExecuteInvalidZeroQuantity() {
 
     assert(exceptionThrown);
 
-    std::cout << "test Execute() Invalid Zero Quantity: PASSED\n";
+    std::cout << "test ExecuteInvalidZeroQuantity(): PASSED\n";
 }
 
 void testExecuteInvalidNegativeQuantity() {
@@ -244,7 +262,7 @@ void testExecuteInvalidNegativeQuantity() {
 
     assert(exceptionThrown);
 
-    std::cout << "test Execute() Invalid Negative Quantity: PASSED\n";
+    std::cout << "test ExecuteInvalidNegativeQuantity(): PASSED\n";
 }
 
 void testExecuteInvalidExceedingQuantity(){
@@ -262,7 +280,41 @@ void testExecuteInvalidExceedingQuantity(){
 
     assert(exceptionThrown);
 
-    std::cout << "test Execute() Invalid Exceeding Quantity: PASSED\n";
+    std::cout << "test ExecuteInvalidExceedingQuantity(): PASSED\n";
+}
+
+// CanExecute():
+
+void testCanExecuteValidQuantity() {
+    Order order(100, Side::Buy, OrderType::Limit, Price{100}, 10);
+
+    assert(order.canExecute(5));
+    assert(order.canExecute(10));
+
+    std::cout << "test CanExecuteValidQuantity(): PASSED\n";
+}
+
+void testCanExecuteInvalidQuantity() {
+    Order order(101, Side::Buy, OrderType::Limit, Price{100}, 10);
+
+    assert(!order.canExecute(0));
+    assert(!order.canExecute(-1));
+    assert(!order.canExecute(11));
+
+    std::cout << "test CanExecuteInvalidQuantity(): PASSED\n";
+}
+
+void testCanExecuteTerminalOrder() {
+    Order filled(102, Side::Buy, OrderType::Limit, Price{100}, 10);
+    filled.execute(10);
+
+    Order canceled(103, Side::Buy, OrderType::Limit, Price{100}, 10);
+    canceled.cancel();
+
+    assert(!filled.canExecute(1));
+    assert(!canceled.canExecute(1));
+
+    std::cout << "test CanExecuteTerminalOrder(): PASSED\n";
 }
 
 // Cancel():
@@ -276,7 +328,7 @@ void testCancelOriginalOrder() {
     assert(order.getStatus() == OrderStatus::Canceled);
     assert(order.getRemainingQuantity() == 10);
 
-    std::cout << "test Cancel() Original Order: PASSED\n";
+    std::cout << "test CancelOriginalOrder(): PASSED\n";
 }
 
 void testCancelPartiallyFilledOrder() {
@@ -289,7 +341,7 @@ void testCancelPartiallyFilledOrder() {
     assert(order.getStatus() == OrderStatus::Canceled);
     assert(order.getRemainingQuantity() == 6);
 
-    std::cout << "test Cancel() Partially Filled Order: PASSED\n";
+    std::cout << "test CancelPartiallyFilledOrder(): PASSED\n";
 }
 
 void testCancelInvalidFilledOrder() {
@@ -309,7 +361,7 @@ void testCancelInvalidFilledOrder() {
     assert(order.getStatus() == OrderStatus::Filled);
     assert(order.getRemainingQuantity() == 0);
 
-    std::cout << "test Cancel() Invalid Filled Order: PASSED\n";
+    std::cout << "test CancelInvalidFilledOrder(): PASSED\n";
 }
 
 void testCancelInvalidCanceledOrder() {
@@ -329,6 +381,38 @@ void testCancelInvalidCanceledOrder() {
     assert(order.getStatus() == OrderStatus::Canceled);
     assert(order.getRemainingQuantity() == 10);
 
-    std::cout << "test Cancel() Invalid Canceled Order: PASSED\n";
+    std::cout << "test CancelInvalidCanceledOrder(): PASSED\n";
+}
+
+// ID:
+
+void testConstructorInvalidZeroID() {
+
+    bool exceptionThrown = false;
+
+    try {
+        Order order(0, Side::Buy, OrderType::Limit, std::optional<Price>{12500}, 10);
+    } catch (const std::invalid_argument&) {
+        exceptionThrown = true;
+    }
+
+    assert(exceptionThrown);
+
+    std::cout << "test ConstructorInvalidZeroID(): PASSED\n";
+}
+
+void testConstructorInvalidNegativeID() {
+
+    bool exceptionThrown = false;
+
+    try {
+        Order order(-5, Side::Buy, OrderType::Limit, std::optional<Price>{12500}, 10);
+    } catch (const std::invalid_argument&) {
+        exceptionThrown = true;
+    }
+
+    assert(exceptionThrown);
+
+    std::cout << "test ConstructorInvalidNegativeID(): PASSED\n";
 }
 
