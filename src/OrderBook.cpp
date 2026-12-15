@@ -126,11 +126,38 @@ void OrderBook::insertOrder(const Order& order) {
 const Order *OrderBook::findOrder(OrderID id) const {
     auto it = orderLookup.find(id);
 
-    if (it == orderLookup.end()) {
+    if (it == orderLookup.end())
         return nullptr;
-    }
 
     return &(*it->second.position);
+}
+
+void OrderBook::validateOrderRemoval(OrderID id) const {
+    auto it = orderLookup.find(id);
+
+    if (it == orderLookup.end())
+        throw std::logic_error("Order does not exist in Look Up.");
+
+    const OrderLocation& location = it->second;
+    const auto *book = (location.side == Side::Buy) ? &buyBook : &sellBook;
+    const auto *fifoIndex = (location.side == Side::Buy) ? &buyFifoIndex : &sellFifoIndex;
+
+    auto bookIt = book->find(location.price);
+    auto fifoIndexIt = fifoIndex->find(location.price);
+
+    if (bookIt == book->end())
+        throw std::logic_error("Order does not exist in Book.");
+    if (fifoIndexIt == fifoIndex->end())
+        throw std::logic_error("Order FIFO Index does not exist.");
+
+    auto fifoPosition = fifoIndexIt->second.find(location.position->getFifoPriority().value());
+
+    if (fifoPosition == fifoIndexIt->second.end())
+        throw std::logic_error("Order missing from FIFO index.");
+    if (fifoPosition->second != location.position)
+        throw std::logic_error("FIFO index points to an incorrect order.");
+    if (location.position->getID() != id)
+        throw std::logic_error("Order lookup points to an incorrect order.");
 }
 
 void OrderBook::removeOrder(OrderID id) {
@@ -138,6 +165,8 @@ void OrderBook::removeOrder(OrderID id) {
 
     if (it == orderLookup.end())
         return;
+    
+    validateOrderRemoval(id);
 
     const OrderBook::OrderLocation& location = it->second;
     std::map<Price, std::list<Order>> *book = nullptr;
@@ -208,6 +237,11 @@ void OrderBook::executeOrder(OrderID id, Quantity quantity) {
         throw std::logic_error("Order cannot be found in Order Lookup.");
 
     Order& order = *it->second.position;
+
+    if (!order.canExecute(quantity))
+        throw std::invalid_argument("Order cannot be executed.");
+    if (quantity == order.getRemainingQuantity())
+        validateOrderRemoval(id);
 
     order.execute(quantity);
 
