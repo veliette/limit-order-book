@@ -19,6 +19,9 @@ private:
     std::unordered_map<OrderID, std::vector<TradeID>> orderTradeIndex;
 
     OrderBook& orderBook;
+    FifoPriority nextFifoPriority = 1;
+
+    void recordTrade(const Trade& trade);
 public:
     MatchingEngine(OrderBook& orderBook)
         : orderBook(orderBook) { }
