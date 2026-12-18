@@ -114,83 +114,31 @@ void OrderBook::insertIntoBook(const Order& order) {
     }
 }
 
-void OrderBook::insertOrder(const Order& order) {
-    if (order.getType() == OrderType::Market || order.getStatus() == OrderStatus::Canceled)
-        return;
-    if (order.getStatus() == OrderStatus::Filled || order.getRemainingQuantity() <= 0)
-        return;
-
-    insertIntoBook(order);
-}
-
-const Order *OrderBook::findOrder(OrderID id) const {
+OrderBook::OrderRemovalPreparation OrderBook::prepareOrderRemoval(OrderID id) {
     auto it = orderLookup.find(id);
 
     if (it == orderLookup.end())
-        return nullptr;
-
-    return &(*it->second.position);
-}
-
-void OrderBook::validateOrderRemoval(OrderID id) const {
-    auto it = orderLookup.find(id);
-
-    if (it == orderLookup.end())
-        throw std::logic_error("Order does not exist in Look Up.");
-
-    const OrderLocation& location = it->second;
-    const auto *book = (location.side == Side::Buy) ? &buyBook : &sellBook;
-    const auto *fifoIndex = (location.side == Side::Buy) ? &buyFifoIndex : &sellFifoIndex;
-
-    auto bookIt = book->find(location.price);
-    auto fifoIndexIt = fifoIndex->find(location.price);
-
-    if (bookIt == book->end())
-        throw std::logic_error("Order does not exist in Book.");
-    if (fifoIndexIt == fifoIndex->end())
-        throw std::logic_error("Order FIFO Index does not exist.");
-
-    auto fifoPosition = fifoIndexIt->second.find(location.position->getFifoPriority().value());
-
-    if (fifoPosition == fifoIndexIt->second.end())
-        throw std::logic_error("Order missing from FIFO index.");
-    if (fifoPosition->second != location.position)
-        throw std::logic_error("FIFO index points to an incorrect order.");
-    if (location.position->getID() != id)
-        throw std::logic_error("Order lookup points to an incorrect order.");
-}
-
-void OrderBook::removeOrder(OrderID id) {
-    auto it = orderLookup.find(id);
-
-    if (it == orderLookup.end())
-        return;
-    
-    validateOrderRemoval(id);
+        throw std::logic_error("Order cannot be found in Order Lookup.");
 
     const OrderBook::OrderLocation& location = it->second;
-    std::map<Price, std::list<Order>> *book = nullptr;
-    std::map<Price, std::map<FifoPriority, std::list<Order>::iterator>> *fifoIndex = nullptr;
-    FifoPriority priority = location.position->getFifoPriority().value();
 
-    if (location.side == Side::Buy) {
-        book = &buyBook;
-        fifoIndex = &buyFifoIndex;
-    } else {
-        book = &sellBook;
-        fifoIndex = &sellFifoIndex;
-    }
+    auto *book = (location.side == Side::Buy) ? &buyBook : &sellBook;
+    auto *fifoIndex = (location.side == Side::Buy) ? &buyFifoIndex : &sellFifoIndex;
 
     auto level = book->find(location.price);
     auto fifoLevel = fifoIndex->find(location.price);
 
     if (fifoLevel == fifoIndex->end())
         throw std::logic_error("Order lookup points to a missing FIFO price level.");
-
-    auto fifoPosition = fifoLevel->second.find(priority);
-
     if (level == book->end())
         throw std::logic_error("Order lookup points to a missing price level.");
+
+    if (!location.position->getFifoPriority().has_value())
+        throw std::logic_error("Order is missing its FIFO priority.");
+
+    FifoPriority priority = location.position->getFifoPriority().value();
+    auto fifoPosition = fifoLevel->second.find(priority);
+
     if (fifoPosition == fifoLevel->second.end())
         throw std::logic_error("Order missing from FIFO index.");
     if (fifoPosition->second != location.position)
@@ -198,39 +146,27 @@ void OrderBook::removeOrder(OrderID id) {
     if (location.position->getID() != id)
         throw std::logic_error("Order lookup points to an incorrect order.");
 
-    level->second.erase(location.position);
-    fifoLevel->second.erase(fifoPosition);
-
-    if (level->second.empty())
-        book->erase(level);
-    if (fifoLevel->second.empty())
-        fifoIndex->erase(fifoLevel);
-
-    orderLookup.erase(it);
+    return OrderRemovalPreparation{it, level, fifoLevel, fifoPosition};
 }
 
-void OrderBook::removeOrderStrict(OrderID id) {
-    if (orderLookup.find(id) == orderLookup.end())
-        throw std::logic_error("Cannot remove a non-existing order.");
+void OrderBook::commitOrderRemoval(const OrderBook::OrderRemovalPreparation& preparation) {
+    auto location = preparation.orderIt->second;
 
-    removeOrder(id);
+    auto *book = (location.side == Side::Buy) ? &buyBook : &sellBook;
+    auto *fifoIndex = (location.side == Side::Buy) ? &buyFifoIndex : &sellFifoIndex;
+
+    preparation.bookLevel->second.erase(location.position);
+    preparation.fifoLevel->second.erase(preparation.fifoPosition);
+
+    if (preparation.bookLevel->second.empty())
+        book->erase(preparation.bookLevel);
+    if (preparation.fifoLevel->second.empty())
+        fifoIndex->erase(preparation.fifoLevel);
+
+    orderLookup.erase(preparation.orderIt);
 }
 
-const Order *OrderBook::getBestBid() const {
-    if (buyBook.empty())
-        return nullptr;
-
-    return &buyBook.rbegin()->second.front();
-}
-
-const Order *OrderBook::getBestAsk() const {
-    if (sellBook.empty())
-        return nullptr;
-
-    return &sellBook.begin()->second.front();
-}
-
-void OrderBook::executeOrder(OrderID id, Quantity quantity) {
+OrderBook::OrderExecutionPreparation OrderBook::prepareExecution(OrderID id, Quantity quantity) {
     auto it = orderLookup.find(id);
 
     if (it == orderLookup.end())
@@ -240,13 +176,49 @@ void OrderBook::executeOrder(OrderID id, Quantity quantity) {
 
     if (!order.canExecute(quantity))
         throw std::invalid_argument("Order cannot be executed.");
+
+    std::optional<OrderRemovalPreparation> preparation;
+
     if (quantity == order.getRemainingQuantity())
-        validateOrderRemoval(id);
+        preparation = prepareOrderRemoval(id);
 
-    order.execute(quantity);
+    return OrderExecutionPreparation{&order, quantity, preparation};
+}
 
-    if (order.getStatus() == OrderStatus::Filled)
-        removeOrderStrict(id);
+void OrderBook::commitExecution(const OrderBook::OrderExecutionPreparation& preparation) {
+    preparation.order->execute(preparation.quantity);
+
+    if (preparation.order->getStatus() == OrderStatus::Filled)
+        commitOrderRemoval(preparation.preparation.value());
+}
+
+void OrderBook::removeOrderStrict(OrderID id) {
+    OrderRemovalPreparation preparation = prepareOrderRemoval(id);
+    commitOrderRemoval(preparation);
+}
+
+void OrderBook::insertOrder(const Order& order) {
+    if (order.getType() == OrderType::Market || order.getStatus() == OrderStatus::Canceled)
+        return;
+    if (order.getStatus() == OrderStatus::Filled || order.getRemainingQuantity() <= 0)
+        return;
+
+    insertIntoBook(order);
+}
+
+void OrderBook::removeOrder(OrderID id) {
+    auto it = orderLookup.find(id);
+
+    if (it == orderLookup.end())
+        return;
+    
+    OrderRemovalPreparation preparation = prepareOrderRemoval(id);
+    commitOrderRemoval(preparation);
+}
+
+void OrderBook::executeOrder(OrderID id, Quantity quantity) {
+    OrderExecutionPreparation preparation = prepareExecution(id, quantity);
+    commitExecution(preparation);
 }
 
 void OrderBook::cancelOrder(OrderID id) {
@@ -262,3 +234,25 @@ void OrderBook::cancelOrder(OrderID id) {
     removeOrderStrict(id);
 }
 
+const Order *OrderBook::findOrder(OrderID id) const {
+    auto it = orderLookup.find(id);
+
+    if (it == orderLookup.end())
+        return nullptr;
+
+    return &(*it->second.position);
+}
+
+const Order *OrderBook::getBestBid() const {
+    if (buyBook.empty())
+        return nullptr;
+
+    return &buyBook.rbegin()->second.front();
+}
+
+const Order *OrderBook::getBestAsk() const {
+    if (sellBook.empty())
+        return nullptr;
+
+    return &sellBook.begin()->second.front();
+}
