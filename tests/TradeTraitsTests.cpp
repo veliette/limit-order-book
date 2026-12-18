@@ -1,4 +1,5 @@
 #include "MatchingEngine.hpp"
+
 #include <type_traits>
 
 static_assert(std::is_nothrow_copy_constructible_v<Trade>);
