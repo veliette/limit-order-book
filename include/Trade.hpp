@@ -4,7 +4,7 @@
 
 #include <stdexcept>
 
-class Trade{
+class Trade {
 private:
     OrderID buyOrderID;
     OrderID sellOrderID;
