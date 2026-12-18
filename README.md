@@ -27,7 +27,7 @@ The system is being developed incrementally, with an emphasis on data structure 
 
 ## Current Development Status
 
-_Work in progress — the core order management and matching components are implemented, with further development focused on execution history, consistency, and transactional behavior._
+_Work in progress — the core order management, matching, and trade execution components are implemented. Current development focuses on strengthening execution consistency, documenting architectural decisions, expanding integration tests, and evaluating performance._
 
 ### Implemented
 
@@ -38,102 +38,84 @@ _Work in progress — the core order management and matching components are impl
 - Order state management.
 - Partial and complete execution.
 - Order cancellation.
-- Optional FIFO priority representation and controlled assignment.
+- FIFO priority representation and controlled assignment.
 - Execution validation through `canExecute()`.
 - Exception handling for invalid operations.
 
 **Order Unit Tests**
 
 - 22 tests passing.
-- Constructor validation and invalid order rejection.
-- Execution and cancellation behavior.
-- Invalid quantities and terminal order states.
-- `canExecute()` validation.
 
 **Order Book Implementation**
 
 - Separate Buy and Sell books.
 - Price-level organization using `std::map<Price, std::list<Order>>`.
-- FIFO order storage using `std::list<Order>`.
-- Auxiliary ordered FIFO indexes for Buy and Sell sides.
-- FIFO priority lookup using ordered maps.
-- Order lookup using `std::unordered_map<OrderID, OrderLocation>`.
-- Stable iterator-based order access and removal.
-- Preservation of FIFO priority during order removal and reinsertion.
-- Synchronization between the main books, FIFO indexes, and order lookup.
-- Order insertion, lookup, and removal.
-- Automatic cleanup of empty price levels.
-- Best bid and best ask access.
-- Partial and full execution of resting orders.
-- Order cancellation.
-- Exception-aware insertion with rollback.
-- Prevalidation of order removal before full execution to prevent state mutation when an index inconsistency is detected.
+- Auxiliary ordered FIFO indexes.
+- Efficient order lookup and removal.
+- Stable iterator-based order access.
+- FIFO priority preservation.
+- Partial and full order execution.
+- Exception-aware insertion and removal preparation.
 
 **Order Book Unit Tests**
 
 - 31 tests passing.
-- Insertion at the same and different price levels.
-- Buy and Sell side handling.
-- Invalid order rejection.
-- Order lookup and removal.
-- Empty price-level cleanup.
-- FIFO priority ordering and reinsertion.
-- FIFO index updates after removal and execution.
-- Independent Buy and Sell FIFO indexes.
-- Removal prevalidation and preservation of order state when validation fails.
 
 **Trade Representation**
 
-- Representation of individual executed transactions.
 - Buy and Sell order identification.
 - Execution price and quantity.
 - Execution timestamp.
 - Constructor validation.
 
-**Trade Unit Tests**
-
-- Trade construction and validation.
-- Verification of trade attributes.
-- Rejection of invalid trade data.
-- Test suite available; execution not included in the latest verification run.
-
 **Trade Compile-Time Checks**
 
-- No-throw copy and move construction guarantees for Trade.
-- No-throw copy and move assignment guarantees for Trade.
-- No-throw construction guarantees for TradeID.
+- No-throw copy and move construction guarantees.
+- No-throw copy and move assignment guarantees.
+- No-throw construction guarantees for `TradeID`.
 
 **Matching Engine Implementation**
 
 - Processing of incoming Limit and Market orders.
-- Matching of compatible Buy and Sell orders.
-- Price-time priority.
+- Price-time priority matching.
 - FIFO execution within price levels.
-- Partial and complete fills.
+- Partial and complete executions.
 - Execution at the resting order's price.
-- Generation and chronological storage of trades.
-- Handling of incoming orders that cannot be fully executed.
+- Trade generation and chronological storage.
 - Unique incoming order ID validation.
-- Separation between incoming order processing and resting order management.
+- Order-to-trade indexing.
+- Retrieval of trades associated with individual orders.
+- Preparation and commit execution workflow.
+- Handling of exceptional execution paths.
 
 **Matching Engine Unit Tests**
 
 - 29 tests passing.
-- Validation of incoming orders and duplicate IDs.
-- Buy and Sell matching behavior.
-- Limit and Market order execution.
-- Price priority and FIFO behavior.
-- Partial and complete executions.
-- Matching across multiple price levels.
-- Handling of orders that cannot be matched.
+
+**Process Order Result**
+
+- Explicit processing status reporting:
+  - `Completed`
+  - `PartiallyProcessed`
+  - `Failed`
+- Return of the resulting incoming order state.
+- Tracking of confirmed trades.
+- Exception reporting through `std::exception_ptr`.
+- Preservation and reporting of successfully committed executions when subsequent processing fails.
+
+**Process Order Result Tests**
+
+- 5 tests passing.
+- Full execution result validation.
+- Partially filled resting limit order validation.
+- Canceled market remainder validation.
+- Failure before any trade.
+- Partial processing after a confirmed trade.
 
 ### Planned
 
 **Further Development**
 
-- Extended execution history and order-to-trade references.
-- Stronger transactional guarantees across matching and trade recording.
-- Recovery and consistency handling for exceptional execution paths.
 - Market depth representation and visualization.
 - Simulation of multiple incoming orders.
 - Expanded integration testing across components.
@@ -167,14 +149,47 @@ Further details are available in [Design Decisions](docs/design-decisions.md).
 
 The project is organized around four main components:
 
-- **Order:** Represents an individual buy or sell order and manages its attributes, execution state, lifecycle, and assigned FIFO priority.
-- **OrderBook:** Stores and manages resting orders, organizes them by side and price level, and maintains auxiliary FIFO indexes to preserve queue priority.
-- **MatchingEngine:** Processes incoming orders, identifies compatible resting orders, coordinates executions, and generates Trade records.
-- **Trade:** Represents an executed transaction between a buy order and a sell order.
+### 1. Order
+Represents an individual order submitted to the matching engine.
 
-The Matching Engine interacts with the Order Book to execute compatible orders and stores the resulting Trade records.
+It stores order information such as ID, side, type, price, quantity, timestamp, status, and FIFO priority. It also manages order execution and cancellation.
 
-This separation keeps order representation, book management, matching logic, and execution records modular and independently testable.
+### 2. OrderBook
+Maintains active limit orders, organized by side and price.
+
+- Uses `std::map` to maintain price ordering.
+- Uses `std::list` to preserve FIFO priority within each price level.
+- Maintains auxiliary indexes for efficient order lookup and removal.
+- Tracks the location of active orders through an order lookup index.
+
+### 3. Trade
+Represents an executed transaction between a buy order and a sell order.
+
+Each trade records the participating order IDs, execution price, executed quantity, and timestamp.
+
+### 4. MatchingEngine
+Coordinates order processing and trade execution.
+
+It is responsible for:
+
+- Matching incoming orders against resting orders.
+- Applying price-time priority.
+- Recording executed trades in chronological order.
+- Maintaining an order-to-trade index.
+- Assigning FIFO priorities to resting limit orders.
+- Reporting processing outcomes through `ProcessOrderResult`.
+
+### 5. ProcessOrderResult
+Represents the outcome of processing an incoming order.
+
+It reports:
+
+- The resulting state of the order.
+- The processing status: `Completed`, `PartiallyProcessed`, or `Failed`.
+- The trades successfully confirmed during processing.
+- Any exception encountered.
+
+Previously committed trades remain recorded if a later processing step fails. Therefore, a partially processed order is explicitly reported rather than treated as an entirely rolled-back operation.
 
 ## Project Structure
 
@@ -184,21 +199,25 @@ limit-order-book/
 │   ├── design-decisions.md
 │   ├── financial-concepts.md
 │   ├── order-representation.md
+│   ├── testing-log.md
 │   └── project-overview.md
 ├── include/
 │   ├── Order.hpp
 │   ├── OrderBook.hpp
+│   ├── ProcessOrderResult.hpp
+│   ├── TradingTypes.hpp
 │   ├── Trade.hpp
 │   └── MatchingEngine.hpp
 ├── src/
 │   ├── OrderBook.cpp
 │   └── MatchingEngine.cpp
 ├── tests/
+│   ├── MatchingEngineTests.cpp
 │   ├── OrderTests.cpp
 │   ├── OrderBookTests.cpp
+│   ├── ProcessOrderResultTests.cpp
 │   ├── TradeTests.cpp
 │   └── TradeTraitsTests.cpp
-│   └── MatchingEngineTests.cpp
 ├── .gitignore
 ├── LICENSE
 └── README.md
@@ -239,19 +258,25 @@ g++ -std=c++17 OrderTests.cpp -o OrderTests.exe
 g++ -std=c++17 OrderBookTests.cpp OrderBook.cpp -o OrderBookTests.exe
 ```
 
-**3. Trade Tests**
+**3. Process Order Result Tests**
+
+```bash
+g++ -std=c++17 -Wall -Wextra -pedantic ProcessOrderResultTests.cpp MatchingEngine.cpp OrderBook.cpp -o ProcessOrderResultTests.exe
+```
+
+**4. Trade Tests**
 
 ```bash
 g++ -std=c++17 TradeTests.cpp -o TradeTests.exe
 ```
 
-**4. Trade Traits Tests**
+**5. Trade Traits Tests**
 
 ```bash
 g++ -std=c++17 TradeTraitsTests.cpp -o TradeTraitsTests.exe
 ```
 
-**5. Matching Engine Tests**
+**6. Matching Engine Tests**
 
 ```bash
 g++ -std=c++17 MatchingEngineTests.cpp MatchingEngine.cpp OrderBook.cpp -o MatchingEngineTests.exe
@@ -264,6 +289,7 @@ On Windows PowerShell:
 ```powershell
 .\OrderTests.exe
 .\OrderBookTests.exe
+.\ProcessOrderResultTests.exe
 .\TradeTests.exe
 .\TradeTraitsTests.exe
 .\MatchingEngineTests.exe
@@ -274,6 +300,7 @@ On Linux/macOS, compile the executables without the `.exe` extension and run:
 ```bash
 ./OrderTests
 ./OrderBookTests
+./ProcessOrderResultTests.exe
 ./TradeTests
 ./TradeTraitsTests
 ./MatchingEngineTests
