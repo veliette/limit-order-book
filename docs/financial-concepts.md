@@ -103,7 +103,9 @@ In this simulator:
 - Sell orders prioritize the lowest price.
 - Orders at the same price follow FIFO (First In, First Out) priority.
 
-Price priority is maintained through ordered price levels, while FIFO priority is maintained through the insertion order of the lists within each price level.
+Price priority is maintained through ordered price levels. FIFO priority is explicitly assigned to orders and maintained through auxiliary ordered indexes within each price level.
+
+This allows the simulator to preserve the original queue position when an order is removed and reinserted during supported Order Book operations.
 
 ## Partial Execution
 
@@ -116,6 +118,8 @@ For each individual match, the executed quantity is determined by the smaller re
 An order becomes partially filled when some, but not all, of its original quantity has been executed.
 
 Its remaining quantity can participate in subsequent executions.
+
+A single incoming order may be partially executed across multiple resting orders. Each individual match generates a separate Trade record, while the incoming order's remaining quantity is updated after each confirmed execution.
 
 ## Full Execution
 
@@ -161,6 +165,8 @@ An order that executes immediately against an existing resting order is commonly
 
 An order that remains in the book and makes liquidity available to subsequent orders is commonly described as a liquidity-providing order.
 
+An incoming Limit order that cannot be fully executed may become a resting order, providing liquidity for subsequent incoming orders. An unfilled Market order remainder is canceled in the current simulator implementation.
+
 ## Maker and Taker
 
 ### Maker
@@ -173,4 +179,4 @@ A participant or order that consumes existing liquidity by executing against res
 
 In the simulator, these concepts describe the roles of resting and incoming orders during matching.
 
-The resting order provides the available liquidity, while the incoming order takes that liquidity when an execution occurs.
+During each execution, the resting order provides liquidity (maker role), while the incoming order consumes that liquidity (taker role). An incoming Limit order may also provide liquidity if its unexecuted remainder is inserted into the Order Book.
