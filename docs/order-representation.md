@@ -174,7 +174,7 @@ The `execute()` operation updates the remaining quantity and changes the order s
 
 An order becomes `Filled` when its remaining quantity reaches zero.
 
-A canceled order retains its execution history through its original and remaining quantities, but it cannot be executed further.
+A canceled order retains its original and remaining quantities, allowing its executed quantity to be derived. Its individual executions remain recorded in the Trade history maintained by the Matching Engine.
 
 ## 7. Order Lifecycle
 
@@ -210,6 +210,12 @@ Canceled
 `Filled` and `Canceled` are terminal states.
 
 An order cannot be executed after reaching either terminal state.
+
+When an incoming Limit order is not fully executed, its remaining quantity can be inserted into the Order Book as a resting order.
+
+When an incoming Market order cannot be fully executed, its unfilled remaining quantity is canceled rather than inserted into the Order Book.
+
+These behaviors are managed by the MatchingEngine and do not change the terminal-state rules of the Order class.
 
 ## 8. Trade Representation
 
@@ -305,6 +311,33 @@ The query distinguishes between:
 - An accepted order with no executions, which returns an empty vector.
 - An accepted order with executions, which returns the corresponding TradeIDs.
 
+### Processing Results
+
+The Matching Engine reports the outcome of processing an incoming order through the `ProcessOrderResult` structure.
+
+It contains:
+
+| Field | Type | Purpose |
+|---|---|---|
+| `order` | `Order` | Stores the resulting state of the processed order. |
+| `status` | `ProcessingStatus` | Indicates whether processing completed, partially completed, or failed. |
+| `confirmedTrades` | `std::vector<TradeID>` | Stores the identifiers of executions confirmed during processing. |
+| `error` | `std::exception_ptr` | Stores the captured exception when processing fails. |
+
+The processing status can have three values:
+
+| Status | Meaning |
+|---|---|
+| `Completed` | The incoming order was processed successfully. |
+| `PartiallyProcessed` | At least one execution was confirmed, but a later processing step failed. |
+| `Failed` | Processing failed before any execution was confirmed. |
+
+A partially processed order retains the executions that were already committed. These executions are not rolled back when a subsequent step fails.
+
+The returned Order reflects the state reached during processing. This allows the caller to inspect the remaining quantity and the confirmed executions.
+
+`ProcessOrderResult` reports processing progress; it does not implement persistent interrupted-order storage or automatic resumption.
+
 ## 10. Component Responsibilities
 
 The representation of orders and trades is separated from the mechanisms that manage and execute them.
@@ -313,7 +346,8 @@ The representation of orders and trades is separated from the mechanisms that ma
 - **OrderBook:** stores and manages resting orders, including their price-level organization and auxiliary FIFO indexes used to preserve queue priority.
 - **MatchingEngine:** processes incoming orders, coordinates matching, updates resting orders, and generates Trade records.
 - **Trade:** stores the details of each completed execution.
+- **ProcessOrderResult:** reports the outcome of incoming order processing, including the resulting Order, confirmed TradeIDs, processing status, and captured exception.
 
 The Matching Engine maintains generated Trades in insertion order during its lifetime. Each Trade receives a TradeID based on its position in this execution history.
 
-This separation allows order management, matching logic, and execution records to evolve independently.
+This separation allows order representation, book management, matching logic, execution records, and processing outcomes to evolve independently.
