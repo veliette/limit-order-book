@@ -339,6 +339,12 @@ They also verify that previously committed executions remain recorded when a sub
 
 **Verification type:** Compile-time assertions
 
+Compilation command:
+
+```powershell
+g++ -std=c++17 -Wall -Wextra -pedantic -c TradeTraitsTests.cpp -o TradeTraitsTests.o
+```
+
 The suite uses `static_assert` and type traits to verify the exception-related properties of `Trade` and `TradeID`.
 
 #### Trade Type Properties
