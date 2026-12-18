@@ -935,7 +935,6 @@ void testRemoveOrderUpdatesFifoIndex() {
 
     assert(book.findOrder(order2.getID()) == nullptr);
 
-    // La prioridad 2 debe estar disponible nuevamente.
     book.insertOrder(order4);
 
     assert(book.getBestBid()->getID() == order1.getID());
@@ -993,7 +992,6 @@ void testRemoveLastOrderCleansFifoLevel() {
     assert(book.getBestBid() == nullptr);
     assert(book.findOrder(order1.getID()) == nullptr);
 
-    // El nivel FIFO anterior debe haber desaparecido.
     book.insertOrder(order2);
 
     assert(book.getBestBid() != nullptr);
@@ -1044,8 +1042,7 @@ void testExecuteOrderPrevalidationFailure() {
 
     try {
         book.executeOrder(200, 10);
-    }
-    catch (const std::logic_error&) {
+    } catch (const std::logic_error&) {
         exceptionThrown = true;
     }
 
@@ -1080,8 +1077,7 @@ void testExecuteOrderPrevalidationFailurePreservesOtherOrders() {
 
     try {
         book.executeOrder(200, 10);
-    }
-    catch (const std::logic_error&) {
+    } catch (const std::logic_error&) {
         exceptionThrown = true;
     }
 
