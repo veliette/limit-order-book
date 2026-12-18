@@ -38,8 +38,6 @@ The simulator currently focuses on:
 - Order Book organization by price level.
 - Explicit FIFO priority assignment and preservation during normal Order Book operations.
 - Auxiliary ordered FIFO indexes for maintaining queue priority within price levels.
-- Architecture designed to preserve FIFO priority across interrupted-order recovery and reinsertion, pending full implementation.
-- Auxiliary ordered FIFO indexes for maintaining queue priority within price levels.
 - Order insertion, lookup, and removal.
 - Best bid and best ask retrieval.
 - Price-time priority during order matching.
@@ -47,6 +45,8 @@ The simulator currently focuses on:
 - Order cancellation.
 - Trade generation and execution records.
 - Handling of residual quantities from incoming orders.
+- Per-execution preparation and commit.
+- Reporting completed, partially processed, and failed incoming orders.
 
 ## Out of Scope
 
@@ -60,9 +60,9 @@ The project does not currently include:
 
 ## Current Development Status
 
-The foundational Order, OrderBook, Trade, and MatchingEngine components have been implemented and tested.
+The foundational Order, OrderBook, Trade, and MatchingEngine components have been implemented. The project also includes execution preparation and commit mechanisms, trade history indexing, FIFO priority management, and structured processing results.
 
-Current development is focused on strengthening execution consistency, implementing transactional execution guarantees, and designing reliable interrupted-order recovery while preserving FIFO priority. Further integration testing and performance analysis will follow.
+Current development is focused on completing documentation, consolidating test coverage, and strengthening integration and failure-recovery testing. Interrupted-order storage and resumption, market depth, and performance analysis remain future development goals.
 
 ### Implemented
 
@@ -89,15 +89,13 @@ Current development is focused on strengthening execution consistency, implement
 - Partial and full execution of resting orders.
 - Order cancellation.
 - Internal order removal and location management.
-- Unit tests covering insertion, lookup, removal, execution, and cancellation.
 - Auxiliary ordered FIFO indexes for Buy and Sell price levels.
 - FIFO priority lookup using `std::map` and `lower_bound()`.
 - Preservation of FIFO priority when orders are removed and reinserted.
 - Synchronization between the main order book, FIFO indexes, and order lookup.
 - Exception-aware insertion with rollback to preserve internal consistency.
-- Unit tests covering FIFO ordering, reinsertion, index updates, and cleanup.
 - Pre-removal consistency validation across the primary book, FIFO index, and order lookup.
-- Validation tests covering corrupted FIFO index state and preservation of affected and neighboring orders when prevalidation fails.
+- FIFO ordering, reinsertion, index update, cleanup, and consistency validation tests.
 
 **Trade**
 
@@ -120,23 +118,32 @@ Current development is focused on strengthening execution consistency, implement
 - Management of residual Limit order quantities.
 - Cancellation of unfilled Market order quantities.
 - Generation and insertion-order storage of Trade records.
-- Unit tests covering matching behavior, execution priority, partial fills, and multiple price levels.
 - Trade history storage using `std::vector<Trade>`.
 - Trade identification through `TradeID`, based on each Trade's position in the execution history.
 - Order-to-Trade indexing through `orderTradeIndex`.
 - Retrieval of an order's associated TradeIDs.
 - Distinction between unknown OrderIDs and accepted orders with no executions.
 - Duplicate OrderID prevention through persistent ID tracking with `knownOrderIDs`.
+- Execution preparation and commit mechanisms.
+- FIFO priority sequence overflow protection.
+- Unit tests covering matching behavior, execution priority, partial fills, multiple price levels, and failure scenarios.
+
+**ProcessOrderResult**
+
+- Structured reporting of incoming order processing outcomes.
+- `ProcessingStatus` values: `Completed`, `PartiallyProcessed`, and `Failed`.
+- Storage of the resulting order state.
+- Tracking of confirmed executions through `std::vector<TradeID>`.
+- Error reporting through `std::exception_ptr`.
+- Preservation and reporting of executions already committed when a later processing step fails.
+- Tests covering successful processing, resting Limit orders, canceled Market remainders, failure before execution, and partial processing after a confirmed execution.
 
 ### Planned
 
 **Further Development**
 
-- Transactional execution preparation and commit.
-- Stronger exception-safety guarantees across order execution and Trade history updates.
 - Interrupted-order storage, recovery, and resumption.
 - Preservation of FIFO priority across interrupted-order recovery and reinsertion.
-- FIFO priority sequence overflow protection.
 - Extended integration and failure-recovery tests.
 - Market depth representation and visualization.
 - Multi-order market simulation.
@@ -145,15 +152,18 @@ Current development is focused on strengthening execution consistency, implement
 
 ## Architecture and Responsibilities
 
-The project is organized around four main components with distinct responsibilities:
+The project is organized around four main components and a structured processing result:
 
 - **Order:** represents an individual order and manages its own attributes, execution state, and lifecycle.
 - **OrderBook:** stores active resting limit orders, organizes them by side and price level, and manages their insertion, lookup, execution, and cancellation. It also maintains auxiliary ordered FIFO indexes to preserve queue priority and support efficient order reinsertion.
 - **MatchingEngine:** processes incoming orders, identifies compatible resting orders, coordinates executions, generates Trade records, and maintains execution history and order-to-trade references.
 - **Trade:** represents an individual execution between a buy order and a sell order, recording the corresponding order IDs, execution price, quantity, and timestamp.
+- **ProcessOrderResult:** represents the outcome of processing an incoming order, including its resulting state, confirmed executions, processing status, and any captured exception.
 
 The MatchingEngine interacts with the OrderBook to identify and execute compatible orders. Each successful execution generates a Trade, which is stored by the MatchingEngine in insertion order and associated with both participating orders through the order-to-trade index.
 
-Transactional execution guarantees and interrupted-order recovery are still under development.
+Execution preparation and commit are implemented at the individual execution level. However, the processing of an entire incoming order is not fully atomic: if a later step fails after one or more executions have been committed, those executions remain recorded. `ProcessOrderResult` reports this partial progress.
 
-This separation keeps order representation, book management, matching logic, and execution records modular and independently testable.
+Interrupted-order storage and resumption are still under development.
+
+This separation keeps order representation, book management, matching logic, execution records, and processing outcomes modular and independently testable.
