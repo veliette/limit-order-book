@@ -3,6 +3,8 @@
 #include "Order.hpp"
 #include "OrderBook.hpp"
 #include "Trade.hpp"
+#include "TradingTypes.hpp"
+#include "ProcessOrderResult.hpp"
 
 #include <cstddef>
 #include <optional>
@@ -10,10 +12,23 @@
 #include <unordered_set>
 #include <vector>
 
-using TradeID = std::size_t;
-
 class MatchingEngine {
 private:
+    friend class MatchingEngineTestAccess;
+
+    struct TradeRecordingPreparation {
+        TradeID tradeID;
+
+        std::unordered_map<OrderID, std::vector<TradeID>>::iterator buyIt;
+        std::unordered_map<OrderID, std::vector<TradeID>>::iterator sellIt;
+    };
+
+    struct ExecutionPreparation {
+        OrderBook::OrderExecutionPreparation orderPreparation;
+        Trade trade;
+        TradeRecordingPreparation tradePreparation;
+    };
+
     std::vector<Trade> trades;
     std::unordered_set<OrderID> knownOrderIDs;
     std::unordered_map<OrderID, std::vector<TradeID>> orderTradeIndex;
@@ -21,7 +36,11 @@ private:
     OrderBook& orderBook;
     FifoPriority nextFifoPriority = 1;
 
-    void recordTrade(const Trade& trade);
+    TradeRecordingPreparation prepareTradeRecording(const Trade& trade);
+    void commitTradeRecording(const Trade& trade, const TradeRecordingPreparation& preparation);
+
+    ExecutionPreparation prepareExecution(const Order& incomingOrder, OrderID restingOrderID, Price executionPrice, Quantity quantity);
+    void commitExecution(Order& incomingOrder, const ExecutionPreparation& preparation);
 public:
     MatchingEngine(OrderBook& orderBook)
         : orderBook(orderBook) { }
@@ -29,7 +48,7 @@ public:
     MatchingEngine(const MatchingEngine&) = delete;
     MatchingEngine& operator=(const MatchingEngine&) = delete;
 
-    void processOrder(const Order& order);
+    ProcessOrderResult processOrder(const Order& order);
 
     const std::vector<Trade>& getTrades() const;
 
