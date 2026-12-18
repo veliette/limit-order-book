@@ -42,6 +42,18 @@ TradeTraitsTests uses compile-time `static_assert` expressions and is not counte
 **Test cases:** 22  
 **Confirmed result:** 22 PASSED
 
+Compilation command:
+
+```powershell
+g++ -std=c++17 -Wall -Wextra -pedantic OrderTests.cpp -o OrderTests.exe
+```
+
+Execution command:
+
+```powershell
+./OrderTests.exe
+```
+
 #### Order Construction
 
 | Test | What It Validates | Result |
@@ -93,6 +105,18 @@ TradeTraitsTests uses compile-time `static_assert` expressions and is not counte
 
 **Test cases:** 31  
 **Confirmed result:** 31 PASSED
+
+Compilation command:
+
+```powershell
+g++ -std=c++17 -Wall -Wextra -pedantic OrderBookTests.cpp OrderBook.cpp -o OrderBookTests.exe
+```
+
+Execution command:
+
+```powershell
+./OrderBookTests.exe
+```
 
 #### InsertOrder()
 
@@ -170,6 +194,18 @@ TradeTraitsTests uses compile-time `static_assert` expressions and is not counte
 **Test cases:** 5  
 **Execution status:** Pending verification
 
+Compilation command:
+
+```powershell
+g++ -std=c++17 -Wall -Wextra -pedantic TradeTests.cpp -o TradeTests.exe
+```
+
+Execution command:
+
+```powershell
+./TradeTests.exe
+```
+
 | Test | What It Validates | Result |
 |---|---|---|
 | `testTradeConstruction` | Valid Trade construction. | Pending |
@@ -184,6 +220,18 @@ These tests cover Trade construction and attribute validation. Their runtime exe
 
 **Test cases:** 29  
 **Confirmed result:** 29 PASSED
+
+Compilation command:
+
+```powershell
+g++ -std=c++17 -Wall -Wextra -pedantic MatchingEngineTests.cpp MatchingEngine.cpp OrderBook.cpp -o MatchingEngineTests.exe
+```
+
+Execution command:
+
+```powershell
+./MatchingEngineTests.exe
+```
 
 #### Execute()
 
