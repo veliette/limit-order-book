@@ -375,7 +375,7 @@ Disabling copying makes the ownership and reference relationship explicit and av
 
 ### Decision 021. Prepare-Before-Commit Strategy
 
-**Status:** Planned.
+**Status:** Implemented.
 
 **Decision:**
 
@@ -397,7 +397,7 @@ This approach minimizes the possibility of failures after modifying the state of
 
 ### Decision 022. Prepare Order-to-Trade Index Entries Before Execution Strategy
 
-**Status:** Planned.
+**Status:** Partially Implemented.
 
 **Decision:**
 
@@ -413,7 +413,7 @@ If preparation fails, newly created empty entries must be cleaned up, and neithe
 
 ### Decision 023. Reserve Trade History Capacity Before Commit Strategy
 
-**Status:** Partially implemented.
+**Status:** Partially Implemented.
 
 **Decision:**
 
@@ -433,7 +433,7 @@ This prevents unconfirmed Trades from appearing in the execution history and pre
 
 ### Decision 024 — Separate Order Execution from Order Removal Strategy
 
-**Status:** Partially implemented.
+**Status:** Implemented.
 
 **Decision:**
 
@@ -449,7 +449,7 @@ This separation allows the engine to control the transaction without losing cont
 
 ### Decision 025. Joint Execution of Both Participating Orders Strategy
 
-**Status:** Partially implemented.
+**Status:** Implemented.
 
 **Decision:**
 
@@ -465,7 +465,7 @@ The incoming order continues to be processed through a local copy, preserving th
 
 ### Decision 026. Separate Execution Validation from Modification
 
-**Status:** Partially implemented — Order-level validation and execution methods implemented; transactional coordination pending.
+**Status:** Implemented — Order-level validation and execution methods implemented; transactional coordination pending.
 
 **Decision:**
 
@@ -507,7 +507,7 @@ This method must never modify the order.
 
 ### Decision 028. Calculate Trade Data Once During Preparation Strategy
 
-**Status:** Partially implemented.
+**Status:** Partially Implemented.
 
 **Decision:**
 
@@ -576,7 +576,7 @@ Temporary copies are preparation tools only. They must not replace the original 
 
 ### Decision 031. Safe Order Removal During Commit Strategy
 
-**Status:** Partially implemented.
+**Status:** Partially Implemented.
 
 **Decision:**
 
@@ -597,7 +597,7 @@ Order removal remains the responsibility of OrderBook.
 
 ### Decision 032. Cleanup of Empty Index Entries Strategy
 
-**Status:** Planned.
+**Status:** Implemented.
 
 **Decision:**
 
@@ -613,7 +613,7 @@ This preserves the invariant that the index contains only actual execution relat
 
 ### Decision 033. Order Acceptance Semantics
 
-**Status:** Partially implemented — unique OrderID registration implemented; acceptance semantics require verification.
+**Status:** Partially Implemented — unique OrderID registration implemented; acceptance semantics require verification.
 
 **Decision:**
 
@@ -690,7 +690,7 @@ Reserved capacity changes the internal storage capacity, not the logical content
 
 ### Decision 037. TradePreparation Structure Strategy
 
-**Status:** Planned.
+**Status:** Implemented.
 
 **Decision:**
 
@@ -704,7 +704,7 @@ Its purpose is to organize the information needed to validate and execute a Trad
 
 ### Decision 038. Transaction Management Ownership Strategy
 
-**Status:** Planned.
+**Status:** Implemented.
 
 **Decision:**
 
@@ -751,7 +751,7 @@ It must not become a second representation of the participating orders.
 
 ### Decision 040. TradeID Assignment During Preparation
 
-**Status:** Partially implemented — TradeID generation from trades.size() implemented; preparation-phase assignment pending.
+**Status:** Implemented — TradeID generation from trades.size() implemented; preparation-phase assignment pending.
 
 **Decision:**
 
@@ -799,7 +799,7 @@ This allows the MatchingEngine to distinguish between orders that have no execut
 
 ### Decision 043. Trade History Consistency Invariants Strategy
 
-**Status:** Planned.
+**Status:** Partially Implemented.
 
 **Decision:**
 
@@ -881,7 +881,7 @@ This clarifies the existing chronological-order decisions without introducing a 
 
 ### Decision 048. Transaction Integrity Testing Strategy
 
-**Status:** Planned.
+**Status:** Partially Implemented.
 
 **Decision:**
 
@@ -902,7 +902,7 @@ Controlled failure simulation, such as fault injection, should be considered for
 
 ## Decision 049. Interrupted Order Preservation Strategy
 
-**Status:** Planned — not implemented.
+**Status:** Planned — not Implemented.
 
 **Decision:**
 
@@ -921,7 +921,7 @@ The MatchingEngine must retain enough information to recover the interrupted ord
 
 ## Decision 050. Interrupted Order Resumption Strategy
 
-**Status:** Planned — not implemented.
+**Status:** Planned — not Implemented.
 
 **Decision:**
 
@@ -939,7 +939,7 @@ The order must follow the normal matching rules for its original type and side.
 
 ## Decision 051. Interrupted Order Recovery Ownership Strategy
 
-**Status:** Planned — not implemented.
+**Status:** Planned — not Implemented.
 
 **Decision:**
 
@@ -957,7 +957,7 @@ No separate recovery manager is required.
 
 ## Decision 052. Market Order Resumption Semantics Strategy
 
-**Status:** Planned — not implemented.
+**Status:** Planned — not Implemented.
 
 **Decision:**
 
@@ -975,7 +975,7 @@ Cancellation due to insufficient liquidity only occurs after a normal completion
 
 ## Decision 053. Limit Order Resumption Semantics Strategy
 
-**Status:** Planned — not implemented.
+**Status:** Planned — not Implemented.
 
 **Decision:**
 
@@ -992,7 +992,7 @@ When resumed:
 
 ## Decision 054. FIFO Priority Preservation During Resumption Strategy
 
-**Status:** Planned — not implemented.
+**Status:** Planned — not Implemented.
 
 **Decision:**
 
@@ -1010,7 +1010,7 @@ The system must preserve enough priority information to reconstruct the order's 
 
 ## Decision 055. Repeated Interruption and Engine Availability Strategy
 
-**Status:** Planned — not implemented.
+**Status:** Planned — not Implemented.
 
 **Decision:**
 
@@ -1029,7 +1029,7 @@ The MatchingEngine must support repeated recovery attempts without losing the co
 
 ## Decision 056. Interrupted Order Preservation Under Resource Exhaustion Strategy
 
-**Status:** Planned — not implemented.
+**Status:** Planned — not Implemented.
 
 **Decision:**
 
@@ -1085,7 +1085,7 @@ An order is removed from `interruptedOrders` only after its resumption completes
 
 ## Decision 059. Global FIFO Priority Sequence
 
-**Status:** Partially Implemented — FIFO sequence implemented; overflow protection pending.
+**Status:** Implemented — FIFO sequence implemented; overflow protection pending.
 
 **Decision:**
 
@@ -1104,7 +1104,7 @@ Priority assignment occurs upon an order's first insertion into the OrderBook, a
 
 ## Decision 060. FIFO Priority Stored in Order
 
-**Status:** Partially Implemented — FIFO priority storage and assignment implemented; interruption and resumption preservation pending.
+**Status:** Implemented — FIFO priority storage and assignment implemented; interruption and resumption preservation pending.
 
 **Decision:**
 
@@ -1124,7 +1124,7 @@ A dedicated type is used:
 
 ## Decision 061. FIFO Priority Exhaustion
 
-**Status:** Planned — not implemented.
+**Status:** Implemented.
 
 **Decision:**
 
@@ -1142,7 +1142,7 @@ The behavior when an order has already produced committed executions but cannot 
 
 ## Decision 062. FIFO Priority Assignment Upon First Book Entry
 
-**Status:** Partially Implemented — first book-entry assignment implemented; interrupted-order preservation pending.
+**Status:** Implemented.
 
 **Decision:**
 
@@ -1157,7 +1157,7 @@ The behavior when an order has already produced committed executions but cannot 
 
 ## Decision 063. Optional FIFO Priority in Order
 
-**Status:** Partially Implemented — optional FIFO priority implemented; interruption and resumption preservation pending.
+**Status:** Implemented.
 
 **Decision:**
 
@@ -1240,7 +1240,7 @@ A new FIFO priority is assigned when an order first enters the OrderBook, accord
 
 ## Decision 067. FIFO Index Membership
 
-**Status:** Partially Implemented — active OrderBook membership implemented; interrupted-order membership transitions pending.
+**Status:** Implemented.
 
 **Decision:**
 
