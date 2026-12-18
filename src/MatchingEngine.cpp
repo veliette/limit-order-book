@@ -2,13 +2,17 @@
 
 #include <algorithm>
 #include <chrono>
+#include <limits>
 #include <stdexcept>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
-void MatchingEngine::recordTrade(const Trade& trade) {
+
+MatchingEngine::TradeRecordingPreparation MatchingEngine::prepareTradeRecording(const Trade& trade) {
     OrderID buyOrderID = trade.getBuyOrderID();
     OrderID sellOrderID = trade.getSellOrderID();
+
     TradeID tradeID = trades.size();
 
     if (buyOrderID == sellOrderID)
@@ -23,21 +27,48 @@ void MatchingEngine::recordTrade(const Trade& trade) {
     auto& buyTrades = buyIt->second;
     auto& sellTrades = sellIt->second;
 
+    if (trades.size() == trades.max_size())
+        throw std::length_error("Trade history capacity exceeded.");
+    if (buyTrades.size() == buyTrades.max_size() || sellTrades.size() == sellTrades.max_size())
+        throw std::length_error("Order Trade Index capacity exceeded.");
 
     trades.reserve(trades.size() + 1);
     buyTrades.reserve(buyTrades.size() + 1);
     sellTrades.reserve(sellTrades.size() + 1);
 
+    return TradeRecordingPreparation{tradeID, buyIt, sellIt};
+}
+
+void MatchingEngine::commitTradeRecording(const Trade& trade, const MatchingEngine::TradeRecordingPreparation& preparation) {
     trades.push_back(trade);
-    buyTrades.push_back(tradeID);
-    sellTrades.push_back(tradeID);
+
+    preparation.buyIt->second.push_back(preparation.tradeID);
+    preparation.sellIt->second.push_back(preparation.tradeID);
 }
 
-const std::vector<Trade>& MatchingEngine::getTrades() const {
-    return trades;
+MatchingEngine::ExecutionPreparation MatchingEngine::prepareExecution(const Order& incomingOrder, OrderID restingOrderID, Price executionPrice, Quantity quantity) {
+    auto orderPreparation = orderBook.prepareExecution(restingOrderID, quantity);
+
+    OrderID buyOrderID = (incomingOrder.getSide() == Side::Buy) ? incomingOrder.getID() : restingOrderID;
+    OrderID sellOrderID = (incomingOrder.getSide() == Side::Buy) ? restingOrderID : incomingOrder.getID();
+
+    if (!incomingOrder.canExecute(quantity))
+        throw std::logic_error("Incoming order cannot execute the requested quantity.");
+
+    Trade trade(buyOrderID, sellOrderID, executionPrice, quantity, std::chrono::system_clock::now());
+
+    auto tradePreparation = prepareTradeRecording(trade);
+
+    return ExecutionPreparation{orderPreparation, trade, tradePreparation};
 }
 
-void MatchingEngine::processOrder(const Order& order) {
+void MatchingEngine::commitExecution(Order& incomingOrder, const MatchingEngine::ExecutionPreparation& preparation) {
+    orderBook.commitExecution(preparation.orderPreparation);
+    incomingOrder.execute(preparation.trade.getQuantity());
+    commitTradeRecording(preparation.trade, preparation.tradePreparation);
+}
+
+ProcessOrderResult MatchingEngine::processOrder(const Order& order) {
     if (order.getStatus() == OrderStatus::Filled || order.getStatus() == OrderStatus::Canceled)
         throw std::invalid_argument("Invalid Status for Processing.");
     if (order.getRemainingQuantity() <= 0)
@@ -45,6 +76,11 @@ void MatchingEngine::processOrder(const Order& order) {
 
     OrderType type = order.getType();
     Side side = order.getSide();
+
+    if (side != Side::Buy && side != Side::Sell)
+        throw std::invalid_argument("Invalid Order Side.");
+    if (type != OrderType::Limit && type != OrderType::Market)
+        throw std::invalid_argument("Invalid Order Side.");
 
     Order incomingOrder = order;
 
@@ -63,89 +99,108 @@ void MatchingEngine::processOrder(const Order& order) {
         throw;
     }
 
-    if (type == OrderType::Limit) {
-        if (side == Side::Buy) {
-            while (orderBook.getBestAsk() != nullptr && incomingOrder.getRemainingQuantity() > 0 &&
-                orderBook.getBestAsk()->getPrice().value() <= incomingOrder.getPrice().value()) {
+    std::vector<TradeID> confirmedTrades;
 
-                const Order *bestAsk = orderBook.getBestAsk();
+    try {
+        if (type == OrderType::Limit) {
+            if (side == Side::Buy) {
+                while (orderBook.getBestAsk() != nullptr && incomingOrder.getRemainingQuantity() > 0 &&
+                    orderBook.getBestAsk()->getPrice().value() <= incomingOrder.getPrice().value()) {
 
-                OrderID restingOrderID = bestAsk->getID();
-                Price executionPrice = bestAsk->getPrice().value();
-                
-                Quantity quantity = std::min(incomingOrder.getRemainingQuantity(), bestAsk->getRemainingQuantity());
+                    const Order *bestAsk = orderBook.getBestAsk();
+                    OrderID restingOrderID = bestAsk->getID();
+                    Price executionPrice = bestAsk->getPrice().value();
+                    
+                    Quantity quantity = std::min(incomingOrder.getRemainingQuantity(), bestAsk->getRemainingQuantity());
 
-                orderBook.executeOrder(restingOrderID, quantity);
-                incomingOrder.execute(quantity);
+                    auto preparation = prepareExecution(incomingOrder, restingOrderID, executionPrice, quantity);
 
-                Trade trade(incomingOrder.getID(), restingOrderID, executionPrice, quantity, std::chrono::system_clock::now());
-                recordTrade(trade);
+                    if (confirmedTrades.size() == confirmedTrades.max_size())
+                        throw std::length_error("Confirmed Trades capacity exceeded.");
+
+                    confirmedTrades.reserve(confirmedTrades.size() + 1);
+
+                    commitExecution(incomingOrder, preparation);
+                    confirmedTrades.push_back(preparation.tradePreparation.tradeID);
+                }
+            } else {
+                while (orderBook.getBestBid() != nullptr && incomingOrder.getRemainingQuantity() > 0 &&
+                    orderBook.getBestBid()->getPrice().value() >= incomingOrder.getPrice().value()) {
+                    
+                    const Order *bestBid = orderBook.getBestBid();
+                    OrderID restingOrderID = bestBid->getID();
+                    Price executionPrice = bestBid->getPrice().value();
+                    
+                    Quantity quantity = std::min(incomingOrder.getRemainingQuantity(), bestBid->getRemainingQuantity());
+
+                    auto preparation = prepareExecution(incomingOrder, restingOrderID, executionPrice, quantity);
+
+                    if (confirmedTrades.size() == confirmedTrades.max_size())
+                        throw std::length_error("Confirmed Trades capacity exceeded.");
+
+                    confirmedTrades.reserve(confirmedTrades.size() + 1);
+
+                    commitExecution(incomingOrder, preparation);
+                    confirmedTrades.push_back(preparation.tradePreparation.tradeID);
+                }
+            }
+
+            if (incomingOrder.getRemainingQuantity() > 0) {
+                if (nextFifoPriority == std::numeric_limits<FifoPriority>::max())
+                    throw std::length_error("Next Fifo Priority capacity exceeded.");
+
+                incomingOrder.assignFifoPriority(nextFifoPriority);
+                orderBook.insertOrder(incomingOrder);
+                nextFifoPriority++;
             }
         } else {
-            while (orderBook.getBestBid() != nullptr && incomingOrder.getRemainingQuantity() > 0 &&
-                orderBook.getBestBid()->getPrice().value() >= incomingOrder.getPrice().value()) {
-                
-                const Order *bestBid = orderBook.getBestBid();
+            if (side == Side::Buy) {
+                while (orderBook.getBestAsk() != nullptr && incomingOrder.getRemainingQuantity() > 0) {
+                    const Order *bestAsk = orderBook.getBestAsk();
+                    OrderID restingOrderID = bestAsk->getID();
+                    Price executionPrice = bestAsk->getPrice().value();
+                    
+                    Quantity quantity = std::min(incomingOrder.getRemainingQuantity(), bestAsk->getRemainingQuantity());
 
-                OrderID restingOrderID = bestBid->getID();
-                Price executionPrice = bestBid->getPrice().value();
-                
-                Quantity quantity = std::min(incomingOrder.getRemainingQuantity(), bestBid->getRemainingQuantity());
+                    auto preparation = prepareExecution(incomingOrder, restingOrderID, executionPrice, quantity);
 
-                orderBook.executeOrder(restingOrderID, quantity);
-                incomingOrder.execute(quantity);
+                    if (confirmedTrades.size() == confirmedTrades.max_size())
+                        throw std::length_error("Confirmed Trades capacity exceeded.");
+                        
+                    confirmedTrades.reserve(confirmedTrades.size() + 1);
 
-                Trade trade(restingOrderID, incomingOrder.getID(), executionPrice, quantity, std::chrono::system_clock::now());
-                recordTrade(trade);
+                    commitExecution(incomingOrder, preparation);
+                    confirmedTrades.push_back(preparation.tradePreparation.tradeID);
+                }
+            } else {
+                while (orderBook.getBestBid() != nullptr && incomingOrder.getRemainingQuantity() > 0) {
+                    const Order *bestBid = orderBook.getBestBid();
+                    OrderID restingOrderID = bestBid->getID();
+                    Price executionPrice = bestBid->getPrice().value();
+                    
+                    Quantity quantity = std::min(incomingOrder.getRemainingQuantity(), bestBid->getRemainingQuantity());
+
+                    auto preparation = prepareExecution(incomingOrder, restingOrderID, executionPrice, quantity);
+
+                    if (confirmedTrades.size() == confirmedTrades.max_size())
+                        throw std::length_error("Confirmed Trades capacity exceeded.");
+
+                    confirmedTrades.reserve(confirmedTrades.size() + 1);
+
+                    commitExecution(incomingOrder, preparation);
+                    confirmedTrades.push_back(preparation.tradePreparation.tradeID);
+                }
             }
+            
+            if (incomingOrder.getRemainingQuantity() > 0)
+                incomingOrder.cancel();
         }
-        if (incomingOrder.getRemainingQuantity() > 0) {
-            incomingOrder.assignFifoPriority(nextFifoPriority);
-            nextFifoPriority++;
-            orderBook.insertOrder(incomingOrder);
-        }
-    } else {
-        if (side == Side::Buy) {
-            while (orderBook.getBestAsk() != nullptr && incomingOrder.getRemainingQuantity() > 0) {
-                const Order *bestAsk = orderBook.getBestAsk();
-                
-                OrderID restingOrderID = bestAsk->getID();
-                Price executionPrice = bestAsk->getPrice().value();
-                
-                Quantity quantity = std::min(incomingOrder.getRemainingQuantity(), bestAsk->getRemainingQuantity());
-
-                orderBook.executeOrder(restingOrderID, quantity);
-                incomingOrder.execute(quantity);
-
-                Trade trade(incomingOrder.getID(), restingOrderID, executionPrice, quantity, std::chrono::system_clock::now());
-                recordTrade(trade);
-            }
-        } else {
-            while (orderBook.getBestBid() != nullptr && incomingOrder.getRemainingQuantity() > 0) {
-                const Order *bestBid = orderBook.getBestBid();
-                
-                OrderID restingOrderID = bestBid->getID();
-                Price executionPrice = bestBid->getPrice().value();
-                
-                Quantity quantity = std::min(incomingOrder.getRemainingQuantity(), bestBid->getRemainingQuantity());
-
-                orderBook.executeOrder(restingOrderID, quantity);
-                incomingOrder.execute(quantity);
-
-                Trade trade(restingOrderID, incomingOrder.getID(), executionPrice, quantity, std::chrono::system_clock::now());
-                recordTrade(trade);
-            }
-        }
-        if (incomingOrder.getRemainingQuantity() > 0)
-            incomingOrder.cancel();
+    } catch(...) {
+        return ProcessOrderResult{incomingOrder, confirmedTrades.empty() ? ProcessingStatus::Failed : 
+            ProcessingStatus::PartiallyProcessed, confirmedTrades, std::current_exception()};
     }
-}
 
-const Trade *MatchingEngine::getTradeByID(TradeID id) const {
-    if (id >= trades.size())
-        throw std::invalid_argument("Invalid Trade Index.");
-
-    return &(trades[id]);
+    return ProcessOrderResult{incomingOrder, ProcessingStatus::Completed, confirmedTrades, nullptr};
 }
 
 std::optional<std::vector<TradeID>> MatchingEngine::getTradesForOrder(OrderID id) const {
@@ -155,4 +210,15 @@ std::optional<std::vector<TradeID>> MatchingEngine::getTradesForOrder(OrderID id
         return std::nullopt;
 
     return it->second;
+}
+
+const std::vector<Trade>& MatchingEngine::getTrades() const {
+    return trades;
+}
+
+const Trade *MatchingEngine::getTradeByID(TradeID id) const {
+    if (id >= trades.size())
+        throw std::invalid_argument("Invalid Trade Index.");
+
+    return &(trades[id]);
 }
