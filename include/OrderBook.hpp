@@ -2,62 +2,51 @@
 
 #include "Order.hpp"
 
-#include <list>
-#include <map>
-#include <optional>
-#include <unordered_map>
+#include <stdexcept>
 
-struct OrderBook {
+class Trade {
 private:
-    friend class OrderBookTestAccess;
-    friend class MatchingEngine;
-
-    struct OrderLocation {
-        Side side;
-        Price price;
-        std::list<Order>::iterator position;
-    };
-
-    struct OrderRemovalPreparation {
-        std::unordered_map<OrderID, OrderLocation>::iterator orderIt;
-
-        std::map<Price, std::list<Order>>::iterator bookLevel;
-        std::map<Price, std::map<FifoPriority, std::list<Order>::iterator>>::iterator fifoLevel;
-
-        std::map<FifoPriority, std::list<Order>::iterator>::iterator fifoPosition;
-    };
-
-    struct OrderExecutionPreparation {
-        Order *order;
-        Quantity quantity;
-        std::optional<OrderRemovalPreparation> preparation;
-    };
-    
-    std::map<Price, std::list<Order>> buyBook;
-    std::map<Price, std::list<Order>> sellBook;
-
-    std::map<Price, std::map<FifoPriority, std::list<Order>::iterator>> buyFifoIndex;
-    std::map<Price, std::map<FifoPriority, std::list<Order>::iterator>> sellFifoIndex;
-
-    std::unordered_map<OrderID, OrderLocation> orderLookup;
-    
-    void insertIntoBook(const Order& order);
-    
-    OrderRemovalPreparation prepareOrderRemoval(OrderID id);
-    void commitOrderRemoval(const OrderRemovalPreparation& preparation);
-
-    OrderExecutionPreparation prepareExecution(OrderID id, Quantity quantity);
-    void commitExecution(const OrderExecutionPreparation& preparation);
-
-    void removeOrderStrict(OrderID id);
+    OrderID buyOrderID;
+    OrderID sellOrderID;
+    Price price;
+    Quantity quantity;
+    Timestamp timestamp;
 public:
-    void insertOrder(const Order& order);
-    void removeOrder(OrderID id);
-    void executeOrder(OrderID id, Quantity quantity);
-    void cancelOrder(OrderID id);
+    Trade(OrderID buyOrderID, OrderID sellOrderID, Price price, Quantity quantity, 
+        Timestamp timestamp)
+        : buyOrderID(buyOrderID),
+        sellOrderID(sellOrderID), 
+        price(price), 
+        quantity(quantity),
+        timestamp(timestamp)
+    {
+        if (buyOrderID <= 0)
+            throw std::invalid_argument("Not positive Buy Order ID.");
+        if (sellOrderID <= 0)
+            throw std::invalid_argument("Not positive Sell Order ID.");
+        if (price <= 0)
+            throw std::invalid_argument("Not positive Price.");
+        if (quantity <= 0)
+            throw std::invalid_argument("Not positive Quantity.");
+    }
 
-    const Order *findOrder(OrderID id) const;
-    const Order *getBestBid() const;
-    const Order *getBestAsk() const;
+    OrderID getBuyOrderID() const {
+        return buyOrderID;
+    }
+
+    OrderID getSellOrderID() const {
+        return sellOrderID;
+    }
+
+    Price getPrice() const {
+        return price;
+    }
+
+    Quantity getQuantity() const {
+        return quantity;
+    }
+
+    const Timestamp& getTimestamp() const {
+        return timestamp;
+    }
 };
-
