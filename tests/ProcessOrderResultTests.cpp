@@ -166,6 +166,7 @@ void testProcessOrderResultFailedBeforeAnyTrade() {
 
     assert(result.status == ProcessingStatus::Failed);
     assert(result.confirmedTrades.empty());
+    assert(result.error != nullptr);
     
     bool expectedException = false;
 
@@ -184,6 +185,23 @@ void testProcessOrderResultFailedBeforeAnyTrade() {
     assert(book.findOrder(sell.getID()) == nullptr);
 
     assert(engine.getTrades().empty());
+
+    Order duplicate{2, Side::Buy, OrderType::Limit, std::optional<Price>{90}, 5};
+
+    bool duplicateRejected = false;
+
+    try {
+        engine.processOrder(duplicate);
+    } catch (const std::invalid_argument&) {
+        duplicateRejected = true;
+    }
+
+    assert(duplicateRejected);
+
+    auto tradesForSell = engine.getTradesForOrder(sell.getID());
+
+    assert(tradesForSell.has_value());
+    assert(tradesForSell->empty());
 
     std::cout << "test ProcessOrderResultFailedBeforeAnyTrade(): PASSED\n";
 }
@@ -204,6 +222,7 @@ void testProcessOrderResultPartiallyProcessedAfterTrade() {
 
     assert(result.status == ProcessingStatus::PartiallyProcessed);
     assert(result.confirmedTrades.size() == 1);
+    assert(result.error != nullptr);
     
     bool expectedException = false;
 
