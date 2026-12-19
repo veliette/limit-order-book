@@ -26,6 +26,9 @@ void testMarketOrderRemainderIsCanceled();
 void testTradePriceUsesRestingOrderPrice();
 void testTradeIDsAreCorrect();
 void testMultipleTradesAreStoredInOrder();
+void testGetTradesForOrderWithMultipleTrades();
+void testGetTradesForOrderWithoutTrades();
+void testGetTradesForNonexistentOrder();
 //   Invalid orders:
 void testFilledOrderCannotBeProcessed();
 void testCanceledOrderCannotBeProcessed();
@@ -75,6 +78,9 @@ int main() {
     testTradePriceUsesRestingOrderPrice();
     testTradeIDsAreCorrect();
     testMultipleTradesAreStoredInOrder();
+    testGetTradesForOrderWithMultipleTrades();
+    testGetTradesForOrderWithoutTrades();
+    testGetTradesForNonexistentOrder();
 
     //   Invalid orders:
 
@@ -379,6 +385,68 @@ void testMultipleTradesAreStoredInOrder() {
     assert(engine.getTrades()[1].getPrice() == 105);
 
     std::cout << "test MultipleTradesAreStoredInOrder(): PASSED\n";
+}
+
+void testGetTradesForOrderWithMultipleTrades() {
+    OrderBook book;
+    MatchingEngine engine(book);
+
+    Order sell1(1, Side::Sell, OrderType::Limit, std::optional<Price>{100}, 20);
+    Order sell2(2, Side::Sell, OrderType::Limit, std::optional<Price>{105}, 30);
+    Order buy(3, Side::Buy, OrderType::Limit, std::optional<Price>{110}, 50);
+
+    engine.processOrder(sell1);
+    engine.processOrder(sell2);
+    engine.processOrder(buy);
+
+    auto buyTrades = engine.getTradesForOrder(buy.getID());
+    auto sell1Trades = engine.getTradesForOrder(sell1.getID());
+    auto sell2Trades = engine.getTradesForOrder(sell2.getID());
+
+    assert(buyTrades.has_value());
+    assert(sell1Trades.has_value());
+    assert(sell2Trades.has_value());
+
+    assert(buyTrades->size() == 2);
+    assert((*buyTrades)[0] == 0);
+    assert((*buyTrades)[1] == 1);
+
+    assert(sell1Trades->size() == 1);
+    assert((*sell1Trades)[0] == 0);
+
+    assert(sell2Trades->size() == 1);
+    assert((*sell2Trades)[0] == 1);
+
+    std::cout << "test GetTradesForOrderWithMultipleTrades(): PASSED\n";
+}
+
+void testGetTradesForOrderWithoutTrades() {
+    OrderBook book;
+    MatchingEngine engine(book);
+
+    Order sell(1, Side::Sell, OrderType::Limit, std::optional<Price>{100}, 20);
+    Order buy(2, Side::Buy, OrderType::Limit, std::optional<Price>{90}, 10);
+
+    engine.processOrder(sell);
+    engine.processOrder(buy);
+
+    auto buyTrades = engine.getTradesForOrder(buy.getID());
+
+    assert(buyTrades.has_value());
+    assert(buyTrades->empty());
+
+    std::cout << "test GetTradesForOrderWithoutTrades(): PASSED\n";
+}
+
+void testGetTradesForNonexistentOrder() {
+    OrderBook book;
+    MatchingEngine engine(book);
+
+    auto trades = engine.getTradesForOrder(999);
+
+    assert(!trades.has_value());
+
+    std::cout << "test GetTradesForNonexistentOrder(): PASSED\n";
 }
 
 //   Invalid orders:
