@@ -19,6 +19,10 @@ void OrderBook::insertIntoBook(const Order& order) {
         throw std::invalid_argument("Invalid Order ID.");
     if (!order.getFifoPriority().has_value())
         throw std::invalid_argument("Order without FIFO priority.");
+    if (order.getType() != OrderType::Limit)
+        throw std::invalid_argument("Cannot insert a non-Limit Order into an OrderBook.");
+    if (!order.getPrice().has_value())
+        throw std::invalid_argument("Limit Order without Price.");
 
     Price price = order.getPrice().value();
     FifoPriority priority = order.getFifoPriority().value();
@@ -227,11 +231,13 @@ void OrderBook::cancelOrder(OrderID id) {
     if (it == orderLookup.end())
         throw std::logic_error("Order cannot be found in Order Lookup.");
 
+    OrderRemovalPreparation preparation = prepareOrderRemoval(id);
+
     Order& order = *it->second.position;
 
     order.cancel();
 
-    removeOrderStrict(id);
+    commitOrderRemoval(preparation);
 }
 
 const Order *OrderBook::findOrder(OrderID id) const {
