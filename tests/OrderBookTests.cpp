@@ -23,6 +23,10 @@ public:
 
         level->second.erase(priority);
     }
+
+    static void removeOrderStrict(OrderBook& book, OrderID id) {
+        book.removeOrderStrict(id);
+    }
 };
 
 // InsertOrder():
@@ -40,6 +44,7 @@ void testRemoveOrderMaintainsFIFO();
 void testRemoveOrdersFromBothSides();
 void testRemoveNonExistingOrder();
 void testRemoveLastOrderAtPriceLevel();
+void testRemoveOrderPreparationFailurePreservesOrder();
 // Best Bid / Best Ask:
 void testGetBestBidAndAsk();
 void testGetBestBidAndAskEmptyBook();
@@ -49,10 +54,12 @@ void testExecuteOrderFully();
 void testExecuteOrderPreservesOtherOrders();
 void testExecuteNonExistingOrder();
 void testExecuteOrderInvalidQuantity();
+void testExecuteFullOrderPreparationFailurePreservesOrder();
 // CancelOrder():
 void testCancelOrder();
 void testCancelOrderPreservesOtherOrders();
 void testCancelNonExistingOrder();
+void testCancelOrderPreparationFailurePreservesOrder();
 // Fifo Priority:
 void testInsertOrderWithoutFifoPriority();
 void testInsertDuplicateFifoPriority();
@@ -88,6 +95,7 @@ int main() {
     testRemoveOrdersFromBothSides();
     testRemoveNonExistingOrder();
     testRemoveLastOrderAtPriceLevel();
+    testRemoveOrderPreparationFailurePreservesOrder();
 
     // Test Best Bid / Best Ask:
 
@@ -101,12 +109,14 @@ int main() {
     testExecuteOrderPreservesOtherOrders();
     testExecuteNonExistingOrder();
     testExecuteOrderInvalidQuantity();
+    testExecuteFullOrderPreparationFailurePreservesOrder();
 
     // Test CancelOrder():
 
     testCancelOrder();
     testCancelOrderPreservesOtherOrders();
     testCancelNonExistingOrder();
+    testCancelOrderPreparationFailurePreservesOrder();
 
     // Test Fifo Priority:
 
@@ -315,6 +325,9 @@ void testInsertFilledOrder() {
 
     book.insertOrder(order);
 
+    assert(order.getStatus() == OrderStatus::Filled);
+    assert(order.getRemainingQuantity() == 0);
+
     const Order *result = book.findOrder(order.getID());
 
     assert(result == nullptr);
@@ -341,6 +354,9 @@ void testInsertCanceledOrder() {
 
     assert(book.getBestBid() == nullptr);
     assert(book.getBestAsk() == nullptr);
+
+    assert(order.getStatus() == OrderStatus::Canceled);
+    assert(order.getRemainingQuantity() == 10);
 
 
     std::cout << "test InsertCanceledOrder(): PASSED\n";
@@ -547,6 +563,40 @@ void testRemoveLastOrderAtPriceLevel() {
     assert(book.findOrder(order3.getID()) != nullptr);
 
     std::cout << "test RemoveLastOrderAtPriceLevel(): PASSED\n";
+}
+
+void testRemoveOrderPreparationFailurePreservesOrder() {
+    Order order(109, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
+    OrderTestAccess::assignFifoPriority(order, 1);
+
+    OrderBook book;
+    book.insertOrder(order);
+
+    OrderBookTestAccess::removeFifoEntry(
+        book, Side::Buy, 100, 1
+    );
+
+    bool exceptionThrown = false;
+
+    try {
+        OrderBookTestAccess::removeOrderStrict(book, order.getID());
+    } catch (const std::logic_error&) {
+        exceptionThrown = true;
+    }
+
+    assert(exceptionThrown);
+
+    const Order* found = book.findOrder(order.getID());
+
+    assert(found != nullptr);
+    assert(found->getStatus() == OrderStatus::Original);
+    assert(found->getRemainingQuantity() == 10);
+    assert(found->getFifoPriority().value() == 1);
+
+    assert(book.getBestBid() == found);
+    assert(book.getBestAsk() == nullptr);
+
+    std::cout << "test RemoveOrderPreparationFailurePreservesOrder(): PASSED\n";
 }
 
 // Best Bid / Best Ask:
@@ -757,6 +807,38 @@ void testExecuteOrderInvalidQuantity() {
     std::cout << "test ExecuteOrderInvalidQuantity(): PASSED\n";
 }
 
+void testExecuteFullOrderPreparationFailurePreservesOrder() {
+    Order order(110, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
+    OrderTestAccess::assignFifoPriority(order, 1);
+
+    OrderBook book;
+    book.insertOrder(order);
+
+    OrderBookTestAccess::removeFifoEntry(book, Side::Buy, 100, 1);
+
+    bool exceptionThrown = false;
+
+    try {
+        book.executeOrder(order.getID(), 10);
+    } catch (const std::logic_error&) {
+        exceptionThrown = true;
+    }
+
+    assert(exceptionThrown);
+
+    const Order* found = book.findOrder(order.getID());
+
+    assert(found != nullptr);
+    assert(found->getStatus() == OrderStatus::Original);
+    assert(found->getRemainingQuantity() == 10);
+    assert(found->getFifoPriority().value() == 1);
+
+    assert(book.getBestBid() == found);
+    assert(book.getBestAsk() == nullptr);
+
+    std::cout << "test ExecuteFullOrderPreparationFailurePreservesOrder(): PASSED\n";
+}
+
 // CancelOrder():
 
 void testCancelOrder() {
@@ -842,6 +924,42 @@ void testCancelNonExistingOrder() {
     std::cout << "test CancelNonExistingOrder(): PASSED\n";
 }
 
+void testCancelOrderPreparationFailurePreservesOrder() {
+    Order order(5, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 10);
+    OrderTestAccess::assignFifoPriority(order, 1);
+
+    OrderBook book;
+    book.insertOrder(order);
+
+    const Order* originalOrder = book.findOrder(order.getID());
+
+    assert(originalOrder != nullptr);
+    assert(originalOrder->getStatus() == OrderStatus::Original);
+
+    OrderBookTestAccess::removeFifoEntry(book, Side::Buy, 100, 1);
+
+    bool exceptionThrown = false;
+
+    try {
+        book.cancelOrder(order.getID());
+    } catch (const std::logic_error&) {
+        exceptionThrown = true;
+    }
+
+    assert(exceptionThrown);
+
+    const Order* found = book.findOrder(order.getID());
+
+    assert(found != nullptr);
+    assert(found->getStatus() == OrderStatus::Original);
+    assert(found->getRemainingQuantity() == 10);
+
+    assert(book.getBestBid() == found);
+    assert(book.getBestAsk() == nullptr);
+
+    std::cout << "test CancelOrderPreparationFailurePreservesOrder(): PASSED\n";
+}
+
 // Fifo Priority:
 
 void testInsertOrderWithoutFifoPriority() {
@@ -884,9 +1002,18 @@ void testInsertDuplicateFifoPriority() {
     }
 
     assert(exceptionThrown);
+
     assert(book.findOrder(order1.getID()) != nullptr);
     assert(book.findOrder(order2.getID()) == nullptr);
     assert(book.getBestBid()->getID() == order1.getID());
+
+    const Order* preserved = book.findOrder(order1.getID());
+
+    assert(preserved != nullptr);
+    assert(preserved->getStatus() == OrderStatus::Original);
+    assert(preserved->getRemainingQuantity() == 10);
+    assert(preserved->getFifoPriority().value() == 1);
+    assert(book.getBestBid() == preserved);
 
     std::cout << "test InsertDuplicateFifoPriority(): PASSED\n";
 }
