@@ -47,13 +47,13 @@ void MatchingEngine::commitTradeRecording(const Trade& trade, const MatchingEngi
 }
 
 MatchingEngine::ExecutionPreparation MatchingEngine::prepareExecution(const Order& incomingOrder, OrderID restingOrderID, Price executionPrice, Quantity quantity) {
-    auto orderPreparation = orderBook.prepareExecution(restingOrderID, quantity);
-
     OrderID buyOrderID = (incomingOrder.getSide() == Side::Buy) ? incomingOrder.getID() : restingOrderID;
     OrderID sellOrderID = (incomingOrder.getSide() == Side::Buy) ? restingOrderID : incomingOrder.getID();
 
     if (!incomingOrder.canExecute(quantity))
         throw std::logic_error("Incoming order cannot execute the requested quantity.");
+
+    auto orderPreparation = orderBook.prepareExecution(restingOrderID, quantity);
 
     Trade trade(buyOrderID, sellOrderID, executionPrice, quantity, std::chrono::system_clock::now());
 
@@ -80,7 +80,7 @@ ProcessOrderResult MatchingEngine::processOrder(const Order& order) {
     if (side != Side::Buy && side != Side::Sell)
         throw std::invalid_argument("Invalid Order Side.");
     if (type != OrderType::Limit && type != OrderType::Market)
-        throw std::invalid_argument("Invalid Order Side.");
+        throw std::invalid_argument("Invalid Order Type.");
 
     Order incomingOrder = order;
 
@@ -90,7 +90,7 @@ ProcessOrderResult MatchingEngine::processOrder(const Order& order) {
         throw std::invalid_argument("Duplicated Order ID.");
     
     try {
-        auto [idIt, idInserted] = knownOrderIDs.insert(incomingOrder.getID());
+        auto idInserted = knownOrderIDs.insert(incomingOrder.getID()).second;
 
         if (!idInserted)
             throw std::invalid_argument("Duplicated Order ID.");
@@ -222,3 +222,4 @@ const Trade *MatchingEngine::getTradeByID(TradeID id) const {
 
     return &(trades[id]);
 }
+
