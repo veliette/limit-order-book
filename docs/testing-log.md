@@ -103,8 +103,8 @@ Execution command:
 
 ### 4.2 OrderBookTests
 
-**Test cases:** 31  
-**Confirmed result:** 31 PASSED
+**Test cases:** 32 
+**Confirmed result:** 32 PASSED
 
 Compilation command:
 
