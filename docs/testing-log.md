@@ -103,8 +103,8 @@ Execution command:
 
 ### 4.2 OrderBookTests
 
-**Test cases:** 32 
-**Confirmed result:** 32 PASSED
+**Test cases:** 34
+**Confirmed result:** 34 PASSED
 
 Compilation command:
 
@@ -144,6 +144,7 @@ Execution command:
 | `testRemoveOrdersFromBothSides` | Removal of orders from both Buy and Sell books. | PASSED |
 | `testRemoveNonExistingOrder` | Handling of removal requests for non-existing orders. | PASSED |
 | `testRemoveLastOrderAtPriceLevel` | Cleanup of an empty price level after removal. | PASSED |
+| `testRemoveOrderPreparationFailurePreservesOrder` | Preservation of an order when removal prevalidation fails. | PASSED |
 
 #### Best Bid / Best Ask
 
@@ -161,6 +162,7 @@ Execution command:
 | `testExecuteOrderPreservesOtherOrders` | Preservation of unrelated orders after execution. | PASSED |
 | `testExecuteNonExistingOrder` | Handling of execution requests for non-existing orders. | PASSED |
 | `testExecuteOrderInvalidQuantity` | Rejection of an invalid execution quantity. | PASSED |
+| `testExecuteFullOrderPreparationFailurePreservesOrder` | Preservation of an order when full-execution preparation fails. | PASSED |
 
 #### CancelOrder()
 
@@ -169,6 +171,7 @@ Execution command:
 | `testCancelOrder` | Cancellation of an existing resting order. | PASSED |
 | `testCancelOrderPreservesOtherOrders` | Preservation of unrelated orders after cancellation. | PASSED |
 | `testCancelNonExistingOrder` | Handling of cancellation requests for non-existing orders. | PASSED |
+| `testCancelOrderPreparationFailurePreservesOrder` | Preservation of an order when cancellation preparation fails. | PASSED |
 
 #### FIFO Priority
 
@@ -192,7 +195,7 @@ Execution command:
 ### 4.3 TradeTests
 
 **Test cases:** 5  
-**Execution status:** Pending verification
+**Execution status:** 5 PASSED
 
 Compilation command:
 
@@ -366,6 +369,13 @@ The suite uses `static_assert` and type traits to verify the exception-related p
 | `std::is_nothrow_copy_constructible_v<TradeID>` | TradeID can be copy-constructed without throwing. |
 | `std::is_nothrow_move_constructible_v<TradeID>` | TradeID can be move-constructed without throwing. |
 
+#### Order Type Properties
+
+| Assertion | What It Validates |
+|---|---|
+| `std::is_nothrow_copy_constructible_v<Order>` | Order can be copy-constructed without throwing. |
+| `std::is_nothrow_move_constructible_v<Order>` | Order can be move-constructed without throwing. |
+
 These assertions are evaluated by the compiler. A failed assertion causes compilation to fail.
 
 They are not runtime test cases and are not included in the runtime test count.
@@ -408,13 +418,12 @@ The following areas still require additional verification or development:
 The confirmed runtime test results are:
 
 - OrderTests: 22 passed.
-- OrderBookTests: 31 passed.
-- MatchingEngineTests: 29 passed.
+- OrderBookTests: 34 passed.
+- MatchingEngineTests: 32 passed.
 - ProcessOrderResultTests: 5 passed.
+- TradeTests: 5 passed.
 
-**Total confirmed: 87 runtime tests passed, 0 failed.**
-
-TradeTests contains five additional implemented test cases whose execution results remain unconfirmed.
+**Total confirmed: 98 runtime tests passed, 0 failed.**
 
 TradeTraitsTests contains six compile-time assertions covering copy and move properties of `Trade` and `TradeID`.
 
