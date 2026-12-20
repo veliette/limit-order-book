@@ -23,9 +23,9 @@ Tests are compiled and executed locally.
 | Test Suite | Test Cases | Confirmed Passed | Verification Status |
 |---|---:|---:|---|
 | OrderTests | 22 | 22 | PASSED |
-| OrderBookTests | 31 | 31 | PASSED |
-| TradeTests | 5 | Not confirmed | Pending verification |
-| MatchingEngineTests | 29 | 29 | PASSED |
+| OrderBookTests | 34 | 34 | PASSED |
+| TradeTests | 5 | 5 | PASSED |
+| MatchingEngineTests | 32 | 32 | PASSED |
 | ProcessOrderResultTests | 5 | 5 | PASSED |
 | TradeTraitsTests | 6 compile-time assertions | Compile-time validation | Implemented |
 
