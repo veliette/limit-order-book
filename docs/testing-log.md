@@ -218,8 +218,8 @@ These tests cover Trade construction and attribute validation. Their runtime exe
 
 ### 4.4 MatchingEngineTests
 
-**Test cases:** 29  
-**Confirmed result:** 29 PASSED
+**Test cases:** 32  
+**Confirmed result:** 32 PASSED
 
 Compilation command:
 
@@ -267,6 +267,9 @@ Execution command:
 | `testTradePriceUsesRestingOrderPrice` | Execution at the resting order's price. | PASSED |
 | `testTradeIDsAreCorrect` | Correct assignment of TradeIDs. | PASSED |
 | `testMultipleTradesAreStoredInOrder` | Preservation of execution order in Trade history. | PASSED |
+| `testGetTradesForOrderWithMultipleTrades` | Retrieval of all TradeIDs associated with an order involved in multiple trades. | PASSED |
+| `testGetTradesForOrderWithoutTrades` | Retrieval of an empty TradeID vector for an existing order with no executions. | PASSED |
+| `testGetTradesForNonexistentOrder` | Return of `std::nullopt` when querying an OrderID absent from the trade index. | PASSED |
 
 #### ProcessOrder() — Invalid Orders
 
