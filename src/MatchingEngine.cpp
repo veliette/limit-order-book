@@ -59,7 +59,7 @@ MatchingEngine::ExecutionPreparation MatchingEngine::prepareExecution(const Orde
 
     auto tradePreparation = prepareTradeRecording(trade);
 
-    return ExecutionPreparation{orderPreparation, trade, tradePreparation};
+    return ExecutionPreparation{std::move(orderPreparation), std::move(trade), std::move(tradePreparation)};
 }
 
 void MatchingEngine::commitExecution(Order& incomingOrder, const MatchingEngine::ExecutionPreparation& preparation) {
@@ -68,36 +68,9 @@ void MatchingEngine::commitExecution(Order& incomingOrder, const MatchingEngine:
     commitTradeRecording(preparation.trade, preparation.tradePreparation);
 }
 
-ProcessOrderResult MatchingEngine::processOrder(const Order& order) {
-    if (order.getStatus() == OrderStatus::Filled || order.getStatus() == OrderStatus::Canceled)
-        throw std::invalid_argument("Invalid Status for Processing.");
-    if (order.getRemainingQuantity() <= 0)
-        throw std::invalid_argument("Invalid Remaining Quantity for Processing.");
-
-    OrderType type = order.getType();
-    Side side = order.getSide();
-
-    if (side != Side::Buy && side != Side::Sell)
-        throw std::invalid_argument("Invalid Order Side.");
-    if (type != OrderType::Limit && type != OrderType::Market)
-        throw std::invalid_argument("Invalid Order Type.");
-
-    Order incomingOrder = order;
-
-    auto [tradeIt, tradeInserted] = orderTradeIndex.try_emplace(incomingOrder.getID());
-
-    if (!tradeInserted)
-        throw std::invalid_argument("Duplicated Order ID.");
-    
-    try {
-        auto idInserted = knownOrderIDs.insert(incomingOrder.getID()).second;
-
-        if (!idInserted)
-            throw std::invalid_argument("Duplicated Order ID.");
-    } catch (...) {
-        orderTradeIndex.erase(tradeIt);
-        throw;
-    }
+ProcessOrderResult MatchingEngine::processExistingOrder(Order incomingOrder) {
+    OrderType type = incomingOrder.getType();
+    Side side = incomingOrder.getSide();
 
     std::vector<TradeID> confirmedTrades;
 
@@ -146,12 +119,15 @@ ProcessOrderResult MatchingEngine::processOrder(const Order& order) {
             }
 
             if (incomingOrder.getRemainingQuantity() > 0) {
-                if (nextFifoPriority == std::numeric_limits<FifoPriority>::max())
-                    throw std::length_error("Next Fifo Priority capacity exceeded.");
+                if (!incomingOrder.getFifoPriority().has_value()) {
+                    if (nextFifoPriority == std::numeric_limits<FifoPriority>::max())
+                        throw std::length_error("Next Fifo Priority capacity exceeded.");
 
-                incomingOrder.assignFifoPriority(nextFifoPriority);
+                    incomingOrder.assignFifoPriority(nextFifoPriority);
+                    nextFifoPriority++;
+                }
+
                 orderBook.insertOrder(incomingOrder);
-                nextFifoPriority++;
             }
         } else {
             if (side == Side::Buy) {
@@ -196,11 +172,113 @@ ProcessOrderResult MatchingEngine::processOrder(const Order& order) {
                 incomingOrder.cancel();
         }
     } catch(...) {
-        return ProcessOrderResult{incomingOrder, confirmedTrades.empty() ? ProcessingStatus::Failed : 
-            ProcessingStatus::PartiallyProcessed, confirmedTrades, std::current_exception()};
+        return ProcessOrderResult{std::move(incomingOrder), confirmedTrades.empty() ? ProcessingStatus::Failed : 
+            ProcessingStatus::PartiallyProcessed, std::move(confirmedTrades), std::current_exception()};
     }
 
-    return ProcessOrderResult{incomingOrder, ProcessingStatus::Completed, confirmedTrades, nullptr};
+    return ProcessOrderResult{std::move(incomingOrder), ProcessingStatus::Completed, std::move(confirmedTrades), nullptr};
+}
+
+ProcessOrderResult MatchingEngine::processOrder(const Order& order) {
+    if (order.getStatus() == OrderStatus::Filled || order.getStatus() == OrderStatus::Canceled)
+        throw std::invalid_argument("Invalid Status for Processing.");
+    if (order.getRemainingQuantity() <= 0)
+        throw std::invalid_argument("Invalid Remaining Quantity for Processing.");
+
+    OrderType type = order.getType();
+    Side side = order.getSide();
+
+    if (side != Side::Buy && side != Side::Sell)
+        throw std::invalid_argument("Invalid Order Side.");
+    if (type != OrderType::Limit && type != OrderType::Market)
+        throw std::invalid_argument("Invalid Order Type.");
+
+    Order incomingOrder = order;
+
+    auto [tradeIt, tradeInserted] = orderTradeIndex.try_emplace(incomingOrder.getID());
+
+    if (!tradeInserted)
+        throw std::invalid_argument("Duplicated Order ID.");
+    
+    try {
+        auto idInserted = knownOrderIDs.insert(incomingOrder.getID()).second;
+
+        if (!idInserted)
+            throw std::invalid_argument("Duplicated Order ID.");
+    } catch (...) {
+        orderTradeIndex.erase(tradeIt);
+        throw;
+    }
+
+    InterruptedOrder interrupted{incomingOrder, 0, nullptr, false};
+
+    std::unordered_map<OrderID, InterruptedOrder>::iterator interruptedIt;
+    bool interruptedInserted;
+
+    try {
+        auto resultInsertion = interruptedOrders.try_emplace(incomingOrder.getID(), std::move(interrupted));
+
+        interruptedIt = resultInsertion.first;
+        interruptedInserted = resultInsertion.second;
+    } catch (...) {
+        orderTradeIndex.erase(tradeIt);
+        throw;
+    }
+
+    if (!interruptedInserted) {
+        orderTradeIndex.erase(tradeIt);
+        throw std::invalid_argument("Duplicated Interrupted Order ID.");
+    }
+
+    ProcessOrderResult result = processExistingOrder(incomingOrder);
+
+    if (result.error) {
+        interruptedIt->second.order = result.order;
+        interruptedIt->second.lastError = result.error;
+    } else {
+        interruptedOrders.erase(interruptedIt);
+    }
+
+    return result;
+}
+
+ProcessOrderResult MatchingEngine::resumeInterruptedOrder(OrderID id) {
+    auto it = interruptedOrders.find(id);
+
+    if (it == interruptedOrders.end())
+        throw std::invalid_argument("Order is not interrupted.");
+    if (it->second.blocked)
+        throw std::logic_error("Interrupted order is blocked.");
+
+    Order incomingOrder = it->second.order;
+    ProcessOrderResult result = processExistingOrder(incomingOrder);
+
+    if (result.error) {
+        it->second.order = result.order;
+        it->second.lastError = result.error;
+        it->second.failedAttempts++;
+
+        if (it->second.failedAttempts >= 3)
+            it->second.blocked = true;
+    } else {
+        interruptedOrders.erase(it);
+    }
+
+    return result;
+}
+
+bool MatchingEngine::unblockInterruptedOrder(OrderID id) {
+    auto it = interruptedOrders.find(id);
+
+    if (it == interruptedOrders.end())
+        return false;
+    if (!it->second.blocked)
+        return false;
+
+    it->second.failedAttempts = 0;
+    it->second.blocked = false;
+
+    return true;
 }
 
 std::optional<std::vector<TradeID>> MatchingEngine::getTradesForOrder(OrderID id) const {
