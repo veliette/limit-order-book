@@ -59,7 +59,7 @@ _Work in progress — the core order management, matching, and trade execution c
 
 **Order Book Unit Tests**
 
-- 31 tests passing.
+- 34 tests passing.
 
 **Trade Representation**
 
@@ -68,11 +68,21 @@ _Work in progress — the core order management, matching, and trade execution c
 - Execution timestamp.
 - Constructor validation.
 
+**Trade Tests**
+
+- 5 tests passing.
+
+**Order Unit Tests**
+
+- 22 tests passing.
+
 **Trade Compile-Time Checks**
 
 - No-throw copy and move construction guarantees.
 - No-throw copy and move assignment guarantees.
+- No-throw construction guarantees for `Trade`.
 - No-throw construction guarantees for `TradeID`.
+- No-throw construction guarantees for `Order`.
 
 **Matching Engine Implementation**
 
@@ -90,7 +100,7 @@ _Work in progress — the core order management, matching, and trade execution c
 
 **Matching Engine Unit Tests**
 
-- 29 tests passing.
+- 39 tests passing.
 
 **Process Order Result**
 
@@ -229,6 +239,7 @@ limit-order-book/
 - [Financial Concepts](docs/financial-concepts.md)
 - [Design Decisions](docs/design-decisions.md)
 - [Order Representation](docs/order-representation.md)
+- [Testing Log](docs/testiong-log.md)
 
 ## Building and Testing
 
