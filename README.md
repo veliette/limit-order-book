@@ -27,7 +27,7 @@ The system is being developed incrementally, with an emphasis on data structure 
 
 ## Current Development Status
 
-_Work in progress — the core order management, matching, and trade execution components are implemented. Current development focuses on strengthening execution consistency, documenting architectural decisions, expanding integration tests, and evaluating performance._
+_Work in progress — the core order management, matching, and trade execution components are implemented and covered by independent test suites. Current development focuses on completing technical documentation, validating the repository as a whole, expanding integration coverage where necessary, and evaluating performance._
 
 ### Implemented
 
@@ -71,10 +71,6 @@ _Work in progress — the core order management, matching, and trade execution c
 **Trade Tests**
 
 - 5 tests passing.
-
-**Order Unit Tests**
-
-- 22 tests passing.
 
 **Trade Compile-Time Checks**
 
@@ -122,15 +118,14 @@ _Work in progress — the core order management, matching, and trade execution c
 - Failure before any trade.
 - Partial processing after a confirmed trade.
 
-### Planned
+### Remaining Work
 
-**Further Development**
-
+- Broader integration testing across components.
+- Deterministic fault-injection testing for exceptional allocation and insertion paths.
 - Market depth representation and visualization.
-- Simulation of multiple incoming orders.
-- Expanded integration testing across components.
-- Benchmarking and performance analysis.
-- Further architectural and performance improvements.
+- Multi-order market simulation.
+- Performance benchmarking and analysis.
+- Final documentation review and project cleanup.
 
 ## Design Decisions
 
@@ -239,7 +234,7 @@ limit-order-book/
 - [Financial Concepts](docs/financial-concepts.md)
 - [Design Decisions](docs/design-decisions.md)
 - [Order Representation](docs/order-representation.md)
-- [Testing Log](docs/testiong-log.md)
+- [Testing Log](docs/testing-log.md)
 
 ## Building and Testing
 
@@ -260,37 +255,37 @@ Run the following commands from the project root directory.
 **1. Order Tests**
 
 ```bash
-g++ -std=c++17 OrderTests.cpp -o OrderTests.exe
+g++ -std=c++17 -Wall -Wextra -pedantic -Iinclude tests/OrderTests.cpp -o OrderTests.exe
 ```
 
 **2. Order Book Tests**
 
 ```bash
-g++ -std=c++17 OrderBookTests.cpp OrderBook.cpp -o OrderBookTests.exe
+g++ -std=c++17 -Wall -Wextra -pedantic -Iinclude tests/OrderBookTests.cpp src/OrderBook.cpp -o OrderBookTests.exe
 ```
 
 **3. Process Order Result Tests**
 
 ```bash
-g++ -std=c++17 -Wall -Wextra -pedantic ProcessOrderResultTests.cpp MatchingEngine.cpp OrderBook.cpp -o ProcessOrderResultTests.exe
+g++ -std=c++17 -Wall -Wextra -pedantic -Iinclude tests/ProcessOrderResultTests.cpp src/MatchingEngine.cpp src/OrderBook.cpp -o ProcessOrderResultTests.exe
 ```
 
 **4. Trade Tests**
 
 ```bash
-g++ -std=c++17 TradeTests.cpp -o TradeTests.exe
+g++ -std=c++17 -Wall -Wextra -pedantic -Iinclude tests/TradeTests.cpp -o TradeTests.exe
 ```
 
 **5. Trade Traits Tests**
 
 ```bash
-g++ -std=c++17 TradeTraitsTests.cpp -o TradeTraitsTests.exe
+g++ -std=c++17 -Wall -Wextra -pedantic -Iinclude tests/TradeTraitsTests.cpp -o TradeTraitsTests.exe
 ```
 
 **6. Matching Engine Tests**
 
 ```bash
-g++ -std=c++17 MatchingEngineTests.cpp MatchingEngine.cpp OrderBook.cpp -o MatchingEngineTests.exe
+g++ -std=c++17 -Wall -Wextra -pedantic -Iinclude tests/MatchingEngineTests.cpp src/MatchingEngine.cpp src/OrderBook.cpp -o MatchingEngineTests.exe
 ```
 
 ### Running the Tests
@@ -321,15 +316,16 @@ Each test suite validates a separate component of the system. The test suites us
 
 ## Development Approach
 
-The project is developed in incremental stages:
+The project follows an incremental, test-driven development approach:
 
-1. Financial and order-management concepts.
-2. System design and data structure selection.
-3. Component implementation.
-4. Unit testing and validation.
-5. Integration and performance experiments.
+1. **Conceptual Foundations:** Understanding financial markets, order types, and order execution mechanics.
+2. **System Design:** Selecting data structures, defining component responsibilities, and documenting architectural decisions.
+3. **Component Implementation:** Developing the Order, OrderBook, Trade, and MatchingEngine components.
+4. **Unit Testing:** Validating individual components, edge cases, data structure invariants, and exceptional conditions.
+5. **Integration and Consistency:** Testing interactions between components, execution workflows, and cumulative system state.
+6. **Documentation and Evaluation:** Maintaining technical documentation, identifying remaining limitations, and evaluating performance.
 
-Design decisions and implementation progress are documented throughout development.
+Development prioritizes correctness, data consistency, modularity, and reliable execution before performance optimization.
 
 ## License
 
