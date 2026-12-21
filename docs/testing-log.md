@@ -25,11 +25,11 @@ Tests are compiled and executed locally.
 | OrderTests | 22 | 22 | PASSED |
 | OrderBookTests | 34 | 34 | PASSED |
 | TradeTests | 5 | 5 | PASSED |
-| MatchingEngineTests | 39 | 39 | PASSED |
+| MatchingEngineTests | 37 | 37 | PASSED |
 | ProcessOrderResultTests | 5 | 5 | PASSED |
 | TradeTraitsTests | 6 compile-time assertions | Compile-time validation | Implemented |
 
-**Confirmed runtime results: 105 passed, 0 failed.**
+**Confirmed runtime results: 103 passed, 0 failed.**
 
 TradeTests contains five implemented test cases, but their execution results have not yet been confirmed.
 
@@ -237,8 +237,8 @@ These tests cover Trade construction and attribute validation. Their runtime exe
 
 ### 4.4 MatchingEngineTests
 
-**Test cases:** 39  
-**Confirmed result:** 39 PASSED
+**Test cases:** 37  
+**Confirmed result:** 37 PASSED
 
 Compilation command:
 
@@ -447,11 +447,11 @@ The confirmed runtime test results are:
 
 - OrderTests: 22 passed.
 - OrderBookTests: 34 passed.
-- MatchingEngineTests: 39 passed.
+- MatchingEngineTests: 37 passed.
 - ProcessOrderResultTests: 5 passed.
 - TradeTests: 5 passed.
 
-**Total confirmed: 105 runtime tests passed, 0 failed.**
+**Total confirmed: 103 runtime tests passed, 0 failed.**
 
 TradeTraitsTests contains six compile-time assertions covering copy and move properties of `Trade` and `TradeID`.
 
