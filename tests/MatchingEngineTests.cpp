@@ -2,6 +2,7 @@
 
 #include <cassert>
 #include <iostream>
+#include <limits>
 #include <optional>
 #include <stdexcept>
 #include <vector>
@@ -92,6 +93,8 @@ void testInterruptedOrderRecovery();
 void testInterruptedOrderGetsBlockedAfterThreeFailures();
 void testUnblockInterruptedOrder();
 void testUnblockInterruptedOrderInvalidCases();
+//    Sequence:
+void testSequentialOrdersPreserveCumulativeState();
 
 int main() {
 
@@ -160,6 +163,10 @@ int main() {
     testInterruptedOrderGetsBlockedAfterThreeFailures();
     testUnblockInterruptedOrder();
     testUnblockInterruptedOrderInvalidCases();
+
+    //    Sequence:
+
+    testSequentialOrdersPreserveCumulativeState();
 
     return 0;
 }
@@ -1081,3 +1088,91 @@ void testUnblockInterruptedOrderInvalidCases() {
     std::cout << "test UnblockInterruptedOrderInvalidCases(): PASSED\n";
 }
 
+//    Sequence:
+
+void testSequentialOrdersPreserveCumulativeState() {
+    OrderBook book;
+    MatchingEngine engine(book);
+
+    Order sell1(1, Side::Sell, OrderType::Limit, std::optional<Price>{100}, 50);
+    Order sell2(2, Side::Sell, OrderType::Limit, std::optional<Price>{101}, 40);
+    Order buy1(3, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 30);
+    Order buy2(4, Side::Buy, OrderType::Limit, std::optional<Price>{101}, 50);
+
+    engine.processOrder(sell1);
+    engine.processOrder(sell2);
+
+    ProcessOrderResult first = engine.processOrder(buy1);
+
+    assert(first.status == ProcessingStatus::Completed);
+    assert(first.confirmedTrades.size() == 1);
+
+    auto firstTradePtr = engine.getTradeByID(first.confirmedTrades[0]);
+
+    assert(firstTradePtr != nullptr);
+
+    Trade firstTrade = *firstTradePtr;
+
+    assert(firstTrade.getBuyOrderID() == 3);
+    assert(firstTrade.getSellOrderID() == 1);
+    assert(firstTrade.getPrice() == 100);
+    assert(firstTrade.getQuantity() == 30);
+
+    ProcessOrderResult second = engine.processOrder(buy2);
+
+    assert(second.status == ProcessingStatus::Completed);
+    assert(second.confirmedTrades.size() == 2);
+
+    auto secondTrade1Ptr = engine.getTradeByID(second.confirmedTrades[0]);
+    auto secondTrade2Ptr = engine.getTradeByID(second.confirmedTrades[1]);
+
+    assert(secondTrade1Ptr != nullptr);
+    assert(secondTrade2Ptr != nullptr);
+
+    Trade secondTrade1 = *secondTrade1Ptr;
+    Trade secondTrade2 = *secondTrade2Ptr;
+
+    assert(secondTrade1.getBuyOrderID() == 4);
+    assert(secondTrade1.getSellOrderID() == 1);
+    assert(secondTrade1.getPrice() == 100);
+    assert(secondTrade1.getQuantity() == 20);
+
+    assert(secondTrade2.getBuyOrderID() == 4);
+    assert(secondTrade2.getSellOrderID() == 2);
+    assert(secondTrade2.getPrice() == 101);
+    assert(secondTrade2.getQuantity() == 30);
+
+    auto trades = engine.getTrades();
+
+    assert(trades.size() == 3);
+    assert(first.confirmedTrades[0] == 0);
+    assert(trades[0].getBuyOrderID() == firstTrade.getBuyOrderID());
+    assert(trades[0].getSellOrderID() == firstTrade.getSellOrderID());
+    assert(second.confirmedTrades[0] == 1);
+    assert(trades[1].getBuyOrderID() == secondTrade1.getBuyOrderID());
+    assert(trades[1].getSellOrderID() == secondTrade1.getSellOrderID());
+    assert(second.confirmedTrades[1] == 2);
+    assert(trades[2].getBuyOrderID() == secondTrade2.getBuyOrderID());
+    assert(trades[2].getSellOrderID() == secondTrade2.getSellOrderID());
+
+    assert(book.getBestAsk() != nullptr);
+    assert(book.getBestAsk()->getID() == 2);
+    assert(book.getBestAsk()->getRemainingQuantity() == 10);
+
+    auto sell1Trades = engine.getTradesForOrder(1);
+    auto sell2Trades = engine.getTradesForOrder(2);
+    auto buy1Trades = engine.getTradesForOrder(3);
+    auto buy2Trades = engine.getTradesForOrder(4);
+
+    assert(sell1Trades.has_value());
+    assert(sell2Trades.has_value());
+    assert(buy1Trades.has_value());
+    assert(buy2Trades.has_value());
+
+    assert(sell1Trades->size() == 2);
+    assert(sell2Trades->size() == 1);
+    assert(buy1Trades->size() == 1);
+    assert(buy2Trades->size() == 2);
+
+    std::cout << "test SequentialOrdersPreserveCumulativeState(): PASSED\n";
+}
