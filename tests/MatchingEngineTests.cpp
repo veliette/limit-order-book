@@ -6,6 +6,45 @@
 #include <stdexcept>
 #include <vector>
 
+class MatchingEngineTestAccess {
+public:
+    static void setNextFifoPriority(MatchingEngine& engine, FifoPriority priority) {
+        engine.nextFifoPriority = priority;
+    }
+
+    static bool hasInterruptedOrder(const MatchingEngine& engine, OrderID id) {
+        return engine.interruptedOrders.find(id) != engine.interruptedOrders.end();
+    }
+
+    static std::size_t getFailedAttempts(const MatchingEngine& engine, OrderID id) {
+        auto it = engine.interruptedOrders.find(id);
+
+        assert(it != engine.interruptedOrders.end());
+
+        return it->second.failedAttempts;
+    }
+
+    static FifoPriority getNextFifoPriority(const MatchingEngine& engine) {
+        return engine.nextFifoPriority;
+    }
+
+    static std::optional<FifoPriority> getInterruptedOrderPriority(const MatchingEngine& engine, OrderID id) {
+        auto it = engine.interruptedOrders.find(id);
+
+        assert(it != engine.interruptedOrders.end());
+
+        return it->second.order.getFifoPriority();
+    }
+
+    static bool isInterruptedOrderBlocked(const MatchingEngine& engine, OrderID id) {
+        auto it = engine.interruptedOrders.find(id);
+
+        assert(it != engine.interruptedOrders.end());
+
+        return it->second.blocked;
+    }
+};
+
 // Execute():
 void testMultiplePartialExecutions();
 void testFinalExecutionAfterPartialExecutions();
@@ -47,6 +86,12 @@ void testIncomingOrderFullyFilledAcrossMultipleLevels();
 void testProcessOrderUniqueID();
 void testProcessOrderDuplicateID();
 void testProcessOrderDuplicateIDAfterMarketOrder();
+//   InterrumptedOrders:
+void testInterruptedOrderIsRegistered();
+void testInterruptedOrderRecovery();
+void testInterruptedOrderGetsBlockedAfterThreeFailures();
+void testUnblockInterruptedOrder();
+void testUnblockInterruptedOrderInvalidCases();
 
 int main() {
 
@@ -107,6 +152,14 @@ int main() {
     testProcessOrderUniqueID();
     testProcessOrderDuplicateID();
     testProcessOrderDuplicateIDAfterMarketOrder();
+
+    //   InterrumptedOrders:
+
+    testInterruptedOrderIsRegistered();
+    testInterruptedOrderRecovery();
+    testInterruptedOrderGetsBlockedAfterThreeFailures();
+    testUnblockInterruptedOrder();
+    testUnblockInterruptedOrderInvalidCases();
 
     return 0;
 }
@@ -862,3 +915,169 @@ void testProcessOrderDuplicateIDAfterMarketOrder() {
 
     std::cout << "test ProcessOrderDuplicateIDAfterMarketOrder(): PASSED\n";
 }
+
+//   InterrumptedOrders:
+
+void testInterruptedOrderIsRegistered() {
+    OrderBook book;
+    MatchingEngine engine(book);
+
+    Order buy(1, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 50);
+
+    MatchingEngineTestAccess::setNextFifoPriority(engine, std::numeric_limits<FifoPriority>::max());
+
+    ProcessOrderResult result = engine.processOrder(buy);
+
+    assert(result.status == ProcessingStatus::Failed);
+    assert(MatchingEngineTestAccess::hasInterruptedOrder(engine, 1));
+    assert(MatchingEngineTestAccess::getFailedAttempts(engine, 1) == 0);
+
+    std::cout << "test InterruptedOrderIsRegistered(): PASSED\n";
+}
+
+void testInterruptedOrderRecovery() {
+    OrderBook book;
+    MatchingEngine engine(book);
+
+    Order buy(1, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 50);
+
+    MatchingEngineTestAccess::setNextFifoPriority(engine, std::numeric_limits<FifoPriority>::max());
+
+    ProcessOrderResult initialResult = engine.processOrder(buy);
+
+    assert(!MatchingEngineTestAccess::getInterruptedOrderPriority(engine, 1).has_value());
+
+    assert(initialResult.status == ProcessingStatus::Failed);
+    assert(MatchingEngineTestAccess::hasInterruptedOrder(engine, 1));
+    assert(MatchingEngineTestAccess::getFailedAttempts(engine, 1) == 0);
+
+    MatchingEngineTestAccess::setNextFifoPriority(engine, 1);
+
+    ProcessOrderResult recoveryResult = engine.resumeInterruptedOrder(1);
+
+    assert(recoveryResult.status == ProcessingStatus::Completed);
+    assert(!MatchingEngineTestAccess::hasInterruptedOrder(engine, 1));
+    assert(MatchingEngineTestAccess::getNextFifoPriority(engine) == 2);
+
+    assert(recoveryResult.order.getID() == 1);
+    assert(recoveryResult.order.getStatus() == OrderStatus::Original);
+    assert(recoveryResult.order.getRemainingQuantity() == 50);
+
+    assert(book.getBestAsk() == nullptr);
+    assert(book.getBestBid() != nullptr);
+
+    assert(book.getBestBid()->getID() == 1);
+    assert(book.getBestBid()->getStatus() == OrderStatus::Original);
+    assert(book.getBestBid()->getRemainingQuantity() == 50);
+
+    assert(engine.getTrades().empty());
+
+    std::cout << "test InterruptedOrderRecovery(): PASSED\n";
+}
+
+void testInterruptedOrderGetsBlockedAfterThreeFailures() {
+    OrderBook book;
+    MatchingEngine engine(book);
+
+    Order buy(1, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 50);
+
+    MatchingEngineTestAccess::setNextFifoPriority(engine, std::numeric_limits<FifoPriority>::max());
+
+    ProcessOrderResult initialResult = engine.processOrder(buy);
+
+    assert(initialResult.status == ProcessingStatus::Failed);
+    assert(MatchingEngineTestAccess::hasInterruptedOrder(engine, 1));
+    assert(MatchingEngineTestAccess::getFailedAttempts(engine, 1) == 0);
+    assert(!MatchingEngineTestAccess::isInterruptedOrderBlocked(engine, 1));
+
+    ProcessOrderResult firstAttempt = engine.resumeInterruptedOrder(1);
+
+    assert(firstAttempt.status == ProcessingStatus::Failed);
+    assert(MatchingEngineTestAccess::getFailedAttempts(engine, 1) == 1);
+    assert(!MatchingEngineTestAccess::isInterruptedOrderBlocked(engine, 1));
+
+    ProcessOrderResult secondAttempt = engine.resumeInterruptedOrder(1);
+
+    assert(secondAttempt.status == ProcessingStatus::Failed);
+    assert(MatchingEngineTestAccess::getFailedAttempts(engine, 1) == 2);
+    assert(!MatchingEngineTestAccess::isInterruptedOrderBlocked(engine, 1));
+
+    ProcessOrderResult thirdAttempt = engine.resumeInterruptedOrder(1);
+
+    assert(thirdAttempt.status == ProcessingStatus::Failed);
+    assert(MatchingEngineTestAccess::getFailedAttempts(engine, 1) == 3);
+    assert(MatchingEngineTestAccess::isInterruptedOrderBlocked(engine, 1));
+
+    bool exceptionThrown = false;
+
+    try {
+        engine.resumeInterruptedOrder(1);
+    } catch (const std::logic_error&) {
+        exceptionThrown = true;
+    }
+
+    assert(exceptionThrown);
+    assert(MatchingEngineTestAccess::getFailedAttempts(engine, 1) == 3);
+
+    std::cout << "test InterruptedOrderGetsBlockedAfterThreeFailures(): PASSED\n";
+}
+
+void testUnblockInterruptedOrder() {
+    OrderBook book;
+    MatchingEngine engine(book);
+
+    Order buy(1, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 50);
+
+    MatchingEngineTestAccess::setNextFifoPriority(engine, std::numeric_limits<FifoPriority>::max());
+
+    engine.processOrder(buy);
+
+    engine.resumeInterruptedOrder(1);
+    engine.resumeInterruptedOrder(1);
+    engine.resumeInterruptedOrder(1);
+
+    assert(MatchingEngineTestAccess::getFailedAttempts(engine, 1) == 3);
+    assert(MatchingEngineTestAccess::isInterruptedOrderBlocked(engine, 1));
+
+    bool unblocked = engine.unblockInterruptedOrder(1);
+
+    assert(unblocked);
+
+    assert(MatchingEngineTestAccess::hasInterruptedOrder(engine, 1));
+    assert(MatchingEngineTestAccess::getFailedAttempts(engine, 1) == 0);
+    assert(!MatchingEngineTestAccess::isInterruptedOrderBlocked(engine, 1));
+
+    MatchingEngineTestAccess::setNextFifoPriority(engine, 1);
+
+    ProcessOrderResult recoveryResult = engine.resumeInterruptedOrder(1);
+
+    assert(recoveryResult.status == ProcessingStatus::Completed);
+
+    assert(!MatchingEngineTestAccess::hasInterruptedOrder(engine, 1));
+
+    assert(book.getBestBid() != nullptr);
+    assert(book.getBestBid()->getID() == 1);
+    assert(book.getBestBid()->getRemainingQuantity() == 50);
+
+    std::cout << "test UnblockInterruptedOrder(): PASSED\n";
+}
+
+void testUnblockInterruptedOrderInvalidCases() {
+    OrderBook book;
+    MatchingEngine engine(book);
+
+    assert(!engine.unblockInterruptedOrder(999));
+
+    Order buy(1, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 50);
+
+    MatchingEngineTestAccess::setNextFifoPriority(engine, std::numeric_limits<FifoPriority>::max());
+
+    engine.processOrder(buy);
+
+    assert(MatchingEngineTestAccess::hasInterruptedOrder(engine, 1));
+    assert(!MatchingEngineTestAccess::isInterruptedOrderBlocked(engine, 1));
+    assert(!engine.unblockInterruptedOrder(1));
+
+    std::cout << "test UnblockInterruptedOrderInvalidCases(): PASSED\n";
+}
+
