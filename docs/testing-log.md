@@ -25,11 +25,11 @@ Tests are compiled and executed locally.
 | OrderTests | 22 | 22 | PASSED |
 | OrderBookTests | 34 | 34 | PASSED |
 | TradeTests | 5 | 5 | PASSED |
-| MatchingEngineTests | 32 | 32 | PASSED |
+| MatchingEngineTests | 39 | 39 | PASSED |
 | ProcessOrderResultTests | 5 | 5 | PASSED |
 | TradeTraitsTests | 6 compile-time assertions | Compile-time validation | Implemented |
 
-**Confirmed runtime results: 87 passed, 0 failed.**
+**Confirmed runtime results: 105 passed, 0 failed.**
 
 TradeTests contains five implemented test cases, but their execution results have not yet been confirmed.
 
@@ -192,6 +192,22 @@ Execution command:
 | `testExecuteOrderPrevalidationFailure` | Detection of inconsistent internal state before execution. | PASSED |
 | `testExecuteOrderPrevalidationFailurePreservesOtherOrders` | Preservation of affected and neighboring orders when prevalidation fails. | PASSED |
 
+#### Structural Invariant Verification
+
+The `OrderBookTestAccess::assertConsistent()` helper was added to verify internal data-structure consistency.
+
+It checks:
+
+- Correspondence between `buyBook` / `sellBook` and their respective FIFO indexes.
+- Correct `orderLookup` entries for every stored order.
+- Iterator consistency between the order lists, `orderLookup`, and FIFO indexes.
+- Strictly increasing FIFO priorities within each price level.
+- Absence of empty price levels, empty FIFO levels, and orphaned index entries.
+
+The invariant checker is invoked after valid state-changing operations throughout the OrderBook test suite.
+
+**Verification result:** All 34 OrderBookTests passed with structural invariant checks enabled.
+
 ### 4.3 TradeTests
 
 **Test cases:** 5  
@@ -221,8 +237,8 @@ These tests cover Trade construction and attribute validation. Their runtime exe
 
 ### 4.4 MatchingEngineTests
 
-**Test cases:** 32  
-**Confirmed result:** 32 PASSED
+**Test cases:** 39  
+**Confirmed result:** 39 PASSED
 
 Compilation command:
 
@@ -307,6 +323,16 @@ Execution command:
 | `testProcessOrderUniqueID` | Successful processing with a unique OrderID. | PASSED |
 | `testProcessOrderDuplicateID` | Rejection of a duplicate OrderID. | PASSED |
 | `testProcessOrderDuplicateIDAfterMarketOrder` | Prevention of OrderID reuse after processing a Market order. | PASSED |
+
+#### ProcessOrder() — Interrupted Order Management
+
+| Test | What It Validates | Result |
+|---|---|---|
+| `testInterruptedOrderIsRegistered` | Registration of an order when its processing is interrupted. | PENDING |
+| `testInterruptedOrderRecovery` | Successful recovery and resumption of an interrupted order. | PENDING |
+| `testInterruptedOrderGetsBlockedAfterThreeFailures` | Blocking an interrupted order after three consecutive failed recovery attempts. | PENDING |
+| `testUnblockInterruptedOrder` | Manual unblocking of an interrupted order and resetting its failed-attempt counter. | PENDING |
+| `testUnblockInterruptedOrderInvalidCases` | Rejection of invalid manual unblock operations. | PENDING |
 
 ### 4.5 ProcessOrderResultTests
 
@@ -396,6 +422,8 @@ The implemented test suites cover several important failure and consistency scen
 - Processing failure before any confirmed execution.
 - Processing failure after one or more confirmed executions.
 - FIFO priority sequence overflow protection.
+- Structural invariant verification across OrderBook internal data structures.
+- Iterator and index correspondence validation after state-changing operations.
 
 These tests help validate normal operation and selected exceptional conditions.
 
@@ -407,7 +435,7 @@ The following areas still require additional verification or development:
 
 - Confirmation of TradeTests runtime results.
 - Complete integration testing across all components.
-- Extended failure-injection testing.
+- Deterministic fault-injection testing for allocation and insertion failures is not implemented. Rollback paths have been reviewed through code analysis; exhaustive runtime verification of exceptional allocation paths remains outside the current test scope.
 - Interrupted-order storage and recovery.
 - Interrupted-order resumption while preserving FIFO priority.
 - Multi-order market simulation.
@@ -419,11 +447,11 @@ The confirmed runtime test results are:
 
 - OrderTests: 22 passed.
 - OrderBookTests: 34 passed.
-- MatchingEngineTests: 32 passed.
+- MatchingEngineTests: 39 passed.
 - ProcessOrderResultTests: 5 passed.
 - TradeTests: 5 passed.
 
-**Total confirmed: 98 runtime tests passed, 0 failed.**
+**Total confirmed: 105 runtime tests passed, 0 failed.**
 
 TradeTraitsTests contains six compile-time assertions covering copy and move properties of `Trade` and `TradeID`.
 
