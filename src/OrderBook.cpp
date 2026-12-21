@@ -209,7 +209,7 @@ void OrderBook::insertOrder(const Order& order) {
 
     insertIntoBook(order);
 }
-
+    
 void OrderBook::removeOrder(OrderID id) {
     auto it = orderLookup.find(id);
 
