@@ -4,6 +4,7 @@
 #include <iostream>
 #include <optional>
 #include <stdexcept>
+#include <unordered_set>
 
 class OrderTestAccess {
 public:
@@ -14,6 +15,88 @@ public:
 
 class OrderBookTestAccess {
 public:
+    static void assertConsistent(const OrderBook& book) {
+        std::unordered_set<OrderID> seenOrders;
+        std::size_t totalOrders = 0;
+
+        auto checkSide = [&](const auto& sideBook,
+                             const auto& fifoIndex,
+                             Side side) {
+            for (const auto& [price, orders] : sideBook) {
+                assert(!orders.empty());
+
+                auto fifoLevel = fifoIndex.find(price);
+                assert(fifoLevel != fifoIndex.end());
+                assert(fifoLevel->second.size() == orders.size());
+
+                std::optional<FifoPriority> previousPriority;
+
+                for (auto orderIt = orders.begin(); orderIt != orders.end(); ++orderIt) {
+                    const Order& order = *orderIt;
+
+                    assert(order.getSide() == side);
+                    assert(order.getType() == OrderType::Limit);
+                    assert(order.getPrice().has_value());
+                    assert(order.getPrice().value() == price);
+                    assert(order.getFifoPriority().has_value());
+
+                    FifoPriority priority = order.getFifoPriority().value();
+
+                    if (previousPriority.has_value())
+                        assert(previousPriority.value() < priority);
+
+                    previousPriority = priority;
+
+                    assert(seenOrders.insert(order.getID()).second);
+
+                    auto lookup = book.orderLookup.find(order.getID());
+                    assert(lookup != book.orderLookup.end());
+
+                    assert(lookup->second.side == side);
+                    assert(lookup->second.price == price);
+                    assert(lookup->second.position == orderIt);
+
+                    auto fifoEntry = fifoLevel->second.find(priority);
+                    assert(fifoEntry != fifoLevel->second.end());
+                    assert(fifoEntry->second == orderIt);
+
+                    totalOrders++;
+                }
+            }
+
+            // Comprobar que no existan entradas FIFO huérfanas.
+            for (const auto& [price, fifoLevel] : fifoIndex) {
+                assert(!fifoLevel.empty());
+
+                auto bookLevel = sideBook.find(price);
+                assert(bookLevel != sideBook.end());
+                assert(bookLevel->second.size() == fifoLevel.size());
+
+                for (const auto& [priority, position] : fifoLevel) {
+                    bool found = false;
+
+                    for (auto orderIt = bookLevel->second.begin();
+                         orderIt != bookLevel->second.end();
+                         ++orderIt) {
+                        if (orderIt->getFifoPriority() == priority) {
+                            assert(position == orderIt);
+                            found = true;
+                            break;
+                        }
+                    }
+
+                    assert(found);
+                }
+            }
+        };
+
+        checkSide(book.buyBook, book.buyFifoIndex, Side::Buy);
+        checkSide(book.sellBook, book.sellFifoIndex, Side::Sell);
+
+        assert(totalOrders == book.orderLookup.size());
+        assert(seenOrders.size() == book.orderLookup.size());
+    }
+
     static void removeFifoEntry(OrderBook& book, Side side, Price price, FifoPriority priority) {
         auto& fifoIndex = (side == Side::Buy) ? book.buyFifoIndex : book.sellFifoIndex;
         auto level = fifoIndex.find(price);
@@ -148,7 +231,10 @@ void testInsertOrdersSamePriceFIFO() {
     OrderBook book;
     
     book.insertOrder(order1);
+    OrderBookTestAccess::assertConsistent(book);
+
     book.insertOrder(order2);
+    OrderBookTestAccess::assertConsistent(book);
 
     const Order *result1 = book.findOrder(order1.getID());
     const Order *result2 = book.findOrder(order2.getID());
@@ -180,6 +266,7 @@ void testInsertOrdersSamePriceFIFO() {
     assert(book.getBestBid()->getRemainingQuantity() == 10);
 
     book.removeOrder(order1.getID());
+    OrderBookTestAccess::assertConsistent(book);
 
     assert(book.getBestBid() == result2);
     assert(book.getBestBid()->getID() == 2);
@@ -190,6 +277,7 @@ void testInsertOrdersSamePriceFIFO() {
     assert(book.getBestBid()->getRemainingQuantity() == 10);
 
     book.removeOrder(order2.getID());
+    OrderBookTestAccess::assertConsistent(book);
 
     assert(book.getBestBid() == nullptr);
 
@@ -208,8 +296,13 @@ void testInsertOrdersDifferentPrices() {
     OrderBook book;
 
     book.insertOrder(order1);
+    OrderBookTestAccess::assertConsistent(book);
+
     book.insertOrder(order2);
+    OrderBookTestAccess::assertConsistent(book);
+
     book.insertOrder(order3);
+    OrderBookTestAccess::assertConsistent(book);
 
     const Order *result1 = book.findOrder(order1.getID());
     const Order *result2 = book.findOrder(order2.getID());
@@ -230,18 +323,21 @@ void testInsertOrdersDifferentPrices() {
     assert(book.getBestBid()->getPrice().value() == 110);
 
     book.removeOrder(order3.getID());
+    OrderBookTestAccess::assertConsistent(book);
 
     assert(book.getBestBid() == result1);
     assert(book.getBestBid()->getID() == 3);
     assert(book.getBestBid()->getPrice().value() == 100);
 
     book.removeOrder(order1.getID());
+    OrderBookTestAccess::assertConsistent(book);
 
     assert(book.getBestBid() == result2);
     assert(book.getBestBid()->getID() == 4);
     assert(book.getBestBid()->getPrice().value() == 90);
 
     book.removeOrder(order2.getID());
+    OrderBookTestAccess::assertConsistent(book);
 
     assert(book.getBestBid() == nullptr);
 
@@ -258,7 +354,10 @@ void testInsertOrdersDifferentSides() {
     OrderBook book;
 
     book.insertOrder(order1);
+    OrderBookTestAccess::assertConsistent(book);
+
     book.insertOrder(order2);
+    OrderBookTestAccess::assertConsistent(book);
 
     const Order *result1 = book.findOrder(order1.getID());
     const Order *result2 = book.findOrder(order2.getID());
@@ -291,7 +390,10 @@ void testInsertOrdersDifferentSides() {
     assert(book.getBestAsk()->getRemainingQuantity() == 10);
 
     book.removeOrder(order1.getID());
+    OrderBookTestAccess::assertConsistent(book);
+
     book.removeOrder(order2.getID());
+    OrderBookTestAccess::assertConsistent(book);
 
     assert(book.getBestBid() == nullptr);
     assert(book.getBestAsk() == nullptr);
@@ -304,6 +406,7 @@ void testInsertMarketOrder() {
     OrderBook book;
 
     book.insertOrder(order);
+    OrderBookTestAccess::assertConsistent(book);
 
     const Order *result = book.findOrder(order.getID());
 
@@ -324,6 +427,7 @@ void testInsertFilledOrder() {
     assert(order.getStatus() == OrderStatus::Filled);
 
     book.insertOrder(order);
+    OrderBookTestAccess::assertConsistent(book);
 
     assert(order.getStatus() == OrderStatus::Filled);
     assert(order.getRemainingQuantity() == 0);
@@ -347,6 +451,7 @@ void testInsertCanceledOrder() {
     assert(order.getStatus() == OrderStatus::Canceled);
 
     book.insertOrder(order);
+    OrderBookTestAccess::assertConsistent(book);
 
     const Order *result = book.findOrder(order.getID());
 
@@ -370,6 +475,7 @@ void testFindExistingOrder() {
     OrderBook book;
 
     book.insertOrder(order);
+    OrderBookTestAccess::assertConsistent(book);
 
     const Order *found = book.findOrder(order.getID());
 
@@ -410,8 +516,13 @@ void testRemoveOrderMaintainsFIFO() {
     OrderBook book;
 
     book.insertOrder(order1);
+    OrderBookTestAccess::assertConsistent(book);
+
     book.insertOrder(order2);
+    OrderBookTestAccess::assertConsistent(book);
+
     book.insertOrder(order3);
+    OrderBookTestAccess::assertConsistent(book);
 
     const Order *result1 = book.findOrder(order1.getID());
     const Order *result2 = book.findOrder(order2.getID());
@@ -432,6 +543,7 @@ void testRemoveOrderMaintainsFIFO() {
     assert(book.getBestBid()->getPrice().value() == 100);
 
     book.removeOrder(order2.getID());
+    OrderBookTestAccess::assertConsistent(book);
 
     result2 = book.findOrder(order2.getID());
 
@@ -444,6 +556,7 @@ void testRemoveOrderMaintainsFIFO() {
     assert(book.getBestBid()->getPrice().value() == 100);
 
     book.removeOrder(order1.getID());
+    OrderBookTestAccess::assertConsistent(book);
 
     result1 = book.findOrder(order1.getID());
 
@@ -455,6 +568,7 @@ void testRemoveOrderMaintainsFIFO() {
     assert(book.getBestBid()->getPrice().value() == 100);
 
     book.removeOrder(order3.getID());
+    OrderBookTestAccess::assertConsistent(book);
 
     result3 = book.findOrder(order3.getID());
 
@@ -475,10 +589,16 @@ void testRemoveOrdersFromBothSides() {
     OrderBook book;
 
     book.insertOrder(order1);
+    OrderBookTestAccess::assertConsistent(book);
+
     book.insertOrder(order2);
+    OrderBookTestAccess::assertConsistent(book);
 
     book.removeOrder(order1.getID());
+    OrderBookTestAccess::assertConsistent(book);
+
     book.removeOrder(order2.getID());
+    OrderBookTestAccess::assertConsistent(book);
 
     assert(book.findOrder(order1.getID()) == nullptr);
     assert(book.findOrder(order2.getID()) == nullptr);
@@ -493,6 +613,7 @@ void testRemoveNonExistingOrder() {
     OrderBook book;
 
     book.removeOrder(999);
+    OrderBookTestAccess::assertConsistent(book);
 
     assert(book.findOrder(999) == nullptr);
 
@@ -514,8 +635,13 @@ void testRemoveLastOrderAtPriceLevel() {
     OrderBook book;
 
     book.insertOrder(order1);
+    OrderBookTestAccess::assertConsistent(book);
+
     book.insertOrder(order2);
+    OrderBookTestAccess::assertConsistent(book);
+
     book.insertOrder(order3);
+    OrderBookTestAccess::assertConsistent(book);
 
     const Order *result1 = book.findOrder(order1.getID());
     const Order *result2 = book.findOrder(order2.getID());
@@ -536,6 +662,7 @@ void testRemoveLastOrderAtPriceLevel() {
     assert(book.getBestBid()->getPrice().value() == 100);
 
     book.removeOrder(order1.getID());
+    OrderBookTestAccess::assertConsistent(book);
 
     result1 = book.findOrder(order1.getID());
 
@@ -548,6 +675,7 @@ void testRemoveLastOrderAtPriceLevel() {
     assert(book.getBestBid()->getPrice().value() == 100);
 
     book.removeOrder(order2.getID());
+    OrderBookTestAccess::assertConsistent(book);
 
     result2 = book.findOrder(order2.getID());
 
@@ -619,11 +747,22 @@ void testGetBestBidAndAsk() {
     OrderBook book;
 
     book.insertOrder(order1);
+    OrderBookTestAccess::assertConsistent(book);
+
     book.insertOrder(order2);
+    OrderBookTestAccess::assertConsistent(book);
+
     book.insertOrder(order3);
+    OrderBookTestAccess::assertConsistent(book);
+
     book.insertOrder(order4);
+    OrderBookTestAccess::assertConsistent(book);
+
     book.insertOrder(order5);
+    OrderBookTestAccess::assertConsistent(book);
+
     book.insertOrder(order6);
+    OrderBookTestAccess::assertConsistent(book);
 
     const Order *result2 = book.findOrder(order2.getID());
     const Order *result5 = book.findOrder(order5.getID());
@@ -661,8 +800,10 @@ void testExecuteOrderPartially() {
     OrderBook book;
 
     book.insertOrder(order);
+    OrderBookTestAccess::assertConsistent(book);
 
     book.executeOrder(order.getID(), 4);
+    OrderBookTestAccess::assertConsistent(book);
 
     const Order *found = book.findOrder(order.getID());
 
@@ -690,8 +831,10 @@ void testExecuteOrderFully() {
     OrderBook book;
 
     book.insertOrder(order);
+    OrderBookTestAccess::assertConsistent(book);
 
     book.executeOrder(order.getID(), 10);
+    OrderBookTestAccess::assertConsistent(book);
 
     const Order *found = book.findOrder(order.getID());
 
@@ -715,10 +858,16 @@ void testExecuteOrderPreservesOtherOrders() {
     OrderBook book;
 
     book.insertOrder(order1);
+    OrderBookTestAccess::assertConsistent(book);
+
     book.insertOrder(order2);
+    OrderBookTestAccess::assertConsistent(book);
+
     book.insertOrder(order3);
+    OrderBookTestAccess::assertConsistent(book);
 
     book.executeOrder(order2.getID(), 4);
+    OrderBookTestAccess::assertConsistent(book);
 
     const Order *found1 = book.findOrder(order1.getID());
     const Order *found2 = book.findOrder(order2.getID());
@@ -739,14 +888,17 @@ void testExecuteOrderPreservesOtherOrders() {
     assert(book.getBestAsk() == nullptr);
 
     book.removeOrder(order1.getID());
+    OrderBookTestAccess::assertConsistent(book);
 
     assert(book.getBestBid() == found2);
 
     book.removeOrder(order2.getID());
+    OrderBookTestAccess::assertConsistent(book);
 
     assert(book.getBestBid() == found3);
 
     book.removeOrder(order3.getID());
+    OrderBookTestAccess::assertConsistent(book);
 
     assert(book.getBestBid() == nullptr);
 
@@ -780,6 +932,7 @@ void testExecuteOrderInvalidQuantity() {
     OrderBook book;
 
     book.insertOrder(order);
+    OrderBookTestAccess::assertConsistent(book);
 
     bool exceptionThrown = false;
 
@@ -812,7 +965,9 @@ void testExecuteFullOrderPreparationFailurePreservesOrder() {
     OrderTestAccess::assignFifoPriority(order, 1);
 
     OrderBook book;
+
     book.insertOrder(order);
+    OrderBookTestAccess::assertConsistent(book);
 
     OrderBookTestAccess::removeFifoEntry(book, Side::Buy, 100, 1);
 
@@ -847,8 +1002,10 @@ void testCancelOrder() {
     OrderBook book;
 
     book.insertOrder(order);
+    OrderBookTestAccess::assertConsistent(book);
 
     book.cancelOrder(order.getID());
+    OrderBookTestAccess::assertConsistent(book);
 
     assert(book.findOrder(order.getID()) == nullptr);
 
@@ -870,10 +1027,16 @@ void testCancelOrderPreservesOtherOrders() {
     OrderBook book;
 
     book.insertOrder(order1);
+    OrderBookTestAccess::assertConsistent(book);
+
     book.insertOrder(order2);
+    OrderBookTestAccess::assertConsistent(book);
+
     book.insertOrder(order3);
+    OrderBookTestAccess::assertConsistent(book);
 
     book.cancelOrder(order2.getID());
+    OrderBookTestAccess::assertConsistent(book);
 
     const Order *found1 = book.findOrder(order1.getID());
     const Order *found2 = book.findOrder(order2.getID());
@@ -892,6 +1055,7 @@ void testCancelOrderPreservesOtherOrders() {
     assert(book.getBestAsk() == nullptr);
 
     book.cancelOrder(order1.getID());
+    OrderBookTestAccess::assertConsistent(book);
 
     found1 = book.findOrder(order1.getID());
 
@@ -929,7 +1093,9 @@ void testCancelOrderPreparationFailurePreservesOrder() {
     OrderTestAccess::assignFifoPriority(order, 1);
 
     OrderBook book;
+
     book.insertOrder(order);
+    OrderBookTestAccess::assertConsistent(book);
 
     const Order* originalOrder = book.findOrder(order.getID());
 
@@ -992,6 +1158,7 @@ void testInsertDuplicateFifoPriority() {
     OrderBook book;
 
     book.insertOrder(order1);
+    OrderBookTestAccess::assertConsistent(book);
 
     bool exceptionThrown = false;
 
@@ -1028,12 +1195,16 @@ void testInsertOrderWithEarlierFifoPriority() {
     OrderBook book;
 
     book.insertOrder(order1);
+    OrderBookTestAccess::assertConsistent(book);
+
     book.insertOrder(order2);
+    OrderBookTestAccess::assertConsistent(book);
 
     assert(book.getBestBid() != nullptr);
     assert(book.getBestBid()->getID() == order2.getID());
 
     book.removeOrder(order2.getID());
+    OrderBookTestAccess::assertConsistent(book);
 
     assert(book.getBestBid() != nullptr);
     assert(book.getBestBid()->getID() == order1.getID());
@@ -1055,22 +1226,31 @@ void testRemoveOrderUpdatesFifoIndex() {
     OrderBook book;
 
     book.insertOrder(order1);
+    OrderBookTestAccess::assertConsistent(book);
+
     book.insertOrder(order2);
+    OrderBookTestAccess::assertConsistent(book);
+
     book.insertOrder(order3);
+    OrderBookTestAccess::assertConsistent(book);
 
     book.removeOrder(order2.getID());
+    OrderBookTestAccess::assertConsistent(book);
 
     assert(book.findOrder(order2.getID()) == nullptr);
 
     book.insertOrder(order4);
+    OrderBookTestAccess::assertConsistent(book);
 
     assert(book.getBestBid()->getID() == order1.getID());
 
     book.removeOrder(order1.getID());
+    OrderBookTestAccess::assertConsistent(book);
 
     assert(book.getBestBid()->getID() == order4.getID());
 
     book.removeOrder(order4.getID());
+    OrderBookTestAccess::assertConsistent(book);
 
     assert(book.getBestBid()->getID() == order3.getID());
 
@@ -1087,9 +1267,13 @@ void testExecutePartiallyPreservesFifoIndex() {
     OrderBook book;
 
     book.insertOrder(order1);
+    OrderBookTestAccess::assertConsistent(book);
+
     book.insertOrder(order2);
+    OrderBookTestAccess::assertConsistent(book);
 
     book.executeOrder(order1.getID(), 4);
+    OrderBookTestAccess::assertConsistent(book);
 
     const Order* result = book.findOrder(order1.getID());
 
@@ -1098,6 +1282,7 @@ void testExecutePartiallyPreservesFifoIndex() {
     assert(book.getBestBid()->getID() == order1.getID());
 
     book.removeOrder(order1.getID());
+    OrderBookTestAccess::assertConsistent(book);
 
     assert(book.getBestBid()->getID() == order2.getID());
 
@@ -1114,12 +1299,16 @@ void testRemoveLastOrderCleansFifoLevel() {
     OrderBook book;
 
     book.insertOrder(order1);
+    OrderBookTestAccess::assertConsistent(book);
+
     book.removeOrder(order1.getID());
+    OrderBookTestAccess::assertConsistent(book);
 
     assert(book.getBestBid() == nullptr);
     assert(book.findOrder(order1.getID()) == nullptr);
 
     book.insertOrder(order2);
+    OrderBookTestAccess::assertConsistent(book);
 
     assert(book.getBestBid() != nullptr);
     assert(book.getBestBid()->getID() == order2.getID());
@@ -1137,7 +1326,10 @@ void testBuyAndSellFifoIndexesAreIndependent() {
     OrderBook book;
 
     book.insertOrder(buyOrder);
+    OrderBookTestAccess::assertConsistent(book);
+
     book.insertOrder(sellOrder);
+    OrderBookTestAccess::assertConsistent(book);
 
     assert(book.getBestBid() != nullptr);
     assert(book.getBestAsk() != nullptr);
@@ -1146,6 +1338,7 @@ void testBuyAndSellFifoIndexesAreIndependent() {
     assert(book.getBestAsk()->getID() == sellOrder.getID());
 
     book.removeOrder(buyOrder.getID());
+    OrderBookTestAccess::assertConsistent(book);
 
     assert(book.getBestBid() == nullptr);
     assert(book.getBestAsk() != nullptr);
@@ -1194,11 +1387,12 @@ void testExecuteOrderPrevalidationFailurePreservesOtherOrders() {
     OrderTestAccess::assignFifoPriority(second, 2);
 
     book.insertOrder(first);
-    book.insertOrder(second);
+    OrderBookTestAccess::assertConsistent(book);
 
-    OrderBookTestAccess::removeFifoEntry(
-        book, Side::Buy, 100, 1
-    );
+    book.insertOrder(second);
+    OrderBookTestAccess::assertConsistent(book);
+
+    OrderBookTestAccess::removeFifoEntry(book, Side::Buy, 100, 1);
 
     bool exceptionThrown = false;
 
