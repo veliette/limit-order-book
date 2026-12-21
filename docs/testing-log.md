@@ -31,10 +31,6 @@ Tests are compiled and executed locally.
 
 **Confirmed runtime results: 104 passed, 0 failed.**
 
-TradeTests contains five implemented test cases, but their execution results have not yet been confirmed.
-
-TradeTraitsTests uses compile-time `static_assert` expressions and is not counted as a runtime test suite.
-
 ## 4. Component Test Coverage
 
 ### 4.1 OrderTests
@@ -227,13 +223,13 @@ Execution command:
 
 | Test | What It Validates | Result |
 |---|---|---|
-| `testTradeConstruction` | Valid Trade construction. | Pending |
-| `testTradeInvalidBuyOrderID` | Rejection of an invalid Buy OrderID. | Pending |
-| `testTradeInvalidSellOrderID` | Rejection of an invalid Sell OrderID. | Pending |
-| `testTradeInvalidPrice` | Rejection of an invalid execution price. | Pending |
-| `testTradeInvalidQuantity` | Rejection of an invalid execution quantity. | Pending |
+| `testTradeConstruction` | Valid Trade construction. | PASSED |
+| `testTradeInvalidBuyOrderID` | Rejection of an invalid Buy OrderID. | PASSED |
+| `testTradeInvalidSellOrderID` | Rejection of an invalid Sell OrderID. | PASSED |
+| `testTradeInvalidPrice` | Rejection of an invalid execution price. | PASSED |
+| `testTradeInvalidQuantity` | Rejection of an invalid execution quantity. | PASSED |
 
-These tests cover Trade construction and attribute validation. Their runtime execution results must be confirmed before marking the suite as passed.
+These tests cover Trade construction and attribute validation. All five test cases have been successfully compiled and executed.
 
 ### 4.4 MatchingEngineTests
 
@@ -328,17 +324,17 @@ Execution command:
 
 | Test | What It Validates | Result |
 |---|---|---|
-| `testInterruptedOrderIsRegistered` | Registration of an order when its processing is interrupted. | PENDING |
-| `testInterruptedOrderRecovery` | Successful recovery and resumption of an interrupted order. | PENDING |
-| `testInterruptedOrderGetsBlockedAfterThreeFailures` | Blocking an interrupted order after three consecutive failed recovery attempts. | PENDING |
-| `testUnblockInterruptedOrder` | Manual unblocking of an interrupted order and resetting its failed-attempt counter. | PENDING |
-| `testUnblockInterruptedOrderInvalidCases` | Rejection of invalid manual unblock operations. | PENDING |
+| `testInterruptedOrderIsRegistered` | Registration of an order when its processing is interrupted. | PASSED |
+| `testInterruptedOrderRecovery` | Successful recovery and resumption of an interrupted order. | PASSED |
+| `testInterruptedOrderGetsBlockedAfterThreeFailures` | Blocking an interrupted order after three consecutive failed recovery attempts. | PASSED |
+| `testUnblockInterruptedOrder` | Manual unblocking of an interrupted order and resetting its failed-attempt counter. | PASSED |
+| `testUnblockInterruptedOrderInvalidCases` | Rejection of invalid manual unblock operations. | PASSED |
 
-#### ProcessOrder() — Sequencial Order
+#### ProcessOrder() — Sequential Order
 
 | Test | What It Validates | Result |
 |---|---|---|
-| `testSequentialOrdersPreserveCumulativeState` | Registration of the sequential order preserve in a cumulative state. | PENDING |
+| `testSequentialOrdersPreserveCumulativeState` | Preservation of cumulative order book state and trade history across sequential order processing. | PASSED |
 
 ### 4.5 ProcessOrderResultTests
 
@@ -435,15 +431,10 @@ These tests help validate normal operation and selected exceptional conditions.
 
 ## 6. Known Testing Limitations
 
-The current test suites primarily validate individual components and selected interactions.
+The current test suites validate individual components and selected interactions. However, some areas still require additional verification or development:
 
-The following areas still require additional verification or development:
-
-- Confirmation of TradeTests runtime results.
 - Complete integration testing across all components.
 - Deterministic fault-injection testing for allocation and insertion failures is not implemented. Rollback paths have been reviewed through code analysis; exhaustive runtime verification of exceptional allocation paths remains outside the current test scope.
-- Interrupted-order storage and recovery.
-- Interrupted-order resumption while preserving FIFO priority.
 - Multi-order market simulation.
 - Performance analysis and benchmarking.
 
@@ -461,6 +452,6 @@ The confirmed runtime test results are:
 
 TradeTraitsTests contains six compile-time assertions covering copy and move properties of `Trade` and `TradeID`.
 
-The current results demonstrate successful validation of the confirmed core component test suites. Additional integration, failure-recovery, and performance testing is still required before considering the simulator fully validated.
+The current results demonstrate successful validation of the implemented component-level functionality and selected cross-component interactions. Broader integration testing, deterministic failure injection, and performance evaluation remain future development tasks.
 
 This document should be updated as new tests are implemented and executed.
