@@ -27,7 +27,7 @@ The system is being developed incrementally, with an emphasis on data structure 
 
 ## Current Development Status
 
-_Work in progress — the core order management, matching, and trade execution components are implemented and covered by independent test suites. Current development focuses on completing technical documentation, validating the repository as a whole, expanding integration coverage where necessary, and evaluating performance._
+_Work in progress — the core order management, matching, and trade execution components are implemented and covered by independent test suites. An initial OrderBook insertion benchmark has also been implemented. Current development focuses on completing technical documentation, validating the repository as a whole, expanding integration coverage where necessary, and extending performance evaluation._
 
 ### Implemented
 
@@ -70,7 +70,7 @@ _Work in progress — the core order management, matching, and trade execution c
 
 **Trade Tests**
 
-- 6 tests passing.
+- 5 tests passing.
 
 **Trade Compile-Time Checks**
 
@@ -111,7 +111,7 @@ _Work in progress — the core order management, matching, and trade execution c
 
 **Process Order Result Tests**
 
-- 5 tests passing.
+- 6 tests passing.
 - Full execution result validation.
 - Partially filled resting limit order validation.
 - Canceled market remainder validation.
@@ -152,7 +152,8 @@ Further work includes warm-up iterations, automated comparison of different pric
 - Deterministic fault-injection testing for exceptional allocation and insertion paths.
 - Market depth representation and visualization.
 - Multi-order market simulation.
-- Performance benchmarking and analysis.
+- Expanded performance analysis across different price-level distributions.
+- Benchmark warm-up iterations and improved measurement methodology.
 - Final documentation review and project cleanup.
 
 ## Design Decisions
@@ -336,7 +337,7 @@ On Linux/macOS, compile the executables without the `.exe` extension and run:
 ```bash
 ./OrderTests
 ./OrderBookTests
-./ProcessOrderResultTests.exe
+./ProcessOrderResultTests
 ./TradeTests
 ./TradeTraitsTests
 ./MatchingEngineTests
