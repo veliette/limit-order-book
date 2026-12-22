@@ -40,7 +40,7 @@ int main() {
 
     for (int i = 0; i < repetitions; i++) {
         executionTimes.push_back(executeRep(orders));
-        
+
         if (executionTimes[i] == -1)
             return -1;
     }
