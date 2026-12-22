@@ -271,7 +271,6 @@ void testProcessOrderResultPartiallyProcessedAfterTrade() {
     std::cout << "test ProcessOrderResultPartiallyProcessedAfterTrade(): PASSED\n";
 }
 
-
 void testProcessOrderResultRecoveryAfterConfirmedExecution() {
     OrderBook book;
     MatchingEngine engine(book);
