@@ -440,9 +440,55 @@ The current test suites validate individual components and selected interactions
 - Complete integration testing across all components.
 - Deterministic fault-injection testing for allocation and insertion failures is not implemented. Rollback paths have been reviewed through code analysis; exhaustive runtime verification of exceptional allocation paths remains outside the current test scope.
 - Multi-order market simulation.
-- Performance analysis and benchmarking.
+- Expanded performance analysis, including warm-up iterations and comparisons across different price-level distributions.
 
-## 7. Overall Testing Status
+### 7. Initial Performance Benchmark
+
+An initial benchmark was implemented to measure `OrderBook` insertion performance.
+
+#### OrderBook Insertion Benchmark
+
+**Workload configuration:**
+- 10,000 preconstructed Buy Limit orders.
+- 10,000 distinct price levels.
+- Quantity: 10 per order.
+- 10 independent repetitions.
+- A fresh `OrderBook` instance is created for each repetition.
+
+**Measurement methodology:**
+
+- Uses `std::chrono::steady_clock`.
+- Measures only the execution time of the `insertOrder()` loop.
+- Order construction takes place before the timed section.
+- Inserted orders are validated using `findOrder()` after timing.
+- Reports elapsed time, throughput, average, median, minimum, maximum, standard deviation, and coefficient of variation.
+
+#### Recorded Results
+
+One benchmark execution produced the following results:
+
+| Metric | Result |
+|---|---:|
+| Orders per repetition | 10,000 |
+| Repetitions | 10 |
+| Average time | 17,306.4 μs |
+| Average throughput | 578,187 orders/second |
+| Throughput from average time | 577,821 orders/second |
+| Median throughput | 580,380 orders/second |
+| Minimum throughput | 539,450 orders/second |
+| Maximum throughput | 591,370 orders/second |
+| Standard deviation | 470.098 μs |
+| Coefficient of variation | 2.71632% |
+
+#### Interpretation and Limitations
+
+The recorded execution shows relatively consistent insertion times across the ten repetitions, with a coefficient of variation of approximately 2.72%.
+
+These results represent one benchmark execution under a specific workload and environment. They should not be interpreted as guaranteed or universal performance figures.
+
+The current benchmark does not include warm-up iterations and evaluates only one price-level distribution. Further work is required to compare different workloads and improve the reliability of performance analysis.
+
+## 8. Overall Testing Status
 
 The confirmed runtime test results are:
 
