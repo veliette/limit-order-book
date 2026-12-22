@@ -118,6 +118,34 @@ _Work in progress — the core order management, matching, and trade execution c
 - Failure before any trade.
 - Partial processing after a confirmed trade.
 
+### Performance Benchmarking
+
+An initial insertion benchmark is available for evaluating OrderBook insertion performance.
+
+**OrderBook Insertion Benchmark**
+
+- Inserts 10,000 preconstructed Limit orders.
+- Measures insertion time using `std::chrono::steady_clock`.
+- Runs 10 independent repetitions, creating a fresh OrderBook for each run.
+- Validates inserted orders after the timed section.
+- Reports elapsed time, throughput, average, median, minimum and maximum throughput, standard deviation, and coefficient of variation.
+
+The current benchmark uses 10,000 distinct price levels. Results are preliminary and depend on the execution environment.
+
+**Compilation**
+
+```bash
+g++ -std=c++17 -Wall -Wextra -Wpedantic -Iinclude benchmarks/OrderBookInsertionBenchmark.cpp src/OrderBook.cpp -o OrderBookBenchmark.exe
+```
+
+**Execution (Windows PowerShell)**
+
+```powershell
+.\OrderBookBenchmark.exe
+```
+
+Further work includes warm-up iterations, automated comparison of different price-level distributions, and expanded performance analysis.
+
 ### Remaining Work
 
 - Broader integration testing across components.
