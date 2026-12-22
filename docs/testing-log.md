@@ -25,11 +25,11 @@ Tests are compiled and executed locally.
 | OrderTests | 22 | 22 | PASSED |
 | OrderBookTests | 34 | 34 | PASSED |
 | TradeTests | 5 | 5 | PASSED |
-| MatchingEngineTests | 38 | 38 | PASSED |
-| ProcessOrderResultTests | 5 | 5 | PASSED |
+| MatchingEngineTests | 40 | 40 | PASSED |
+| ProcessOrderResultTests | 6 | 6 | PASSED |
 | TradeTraitsTests | 6 compile-time assertions | Compile-time validation | Implemented |
 
-**Confirmed runtime results: 104 passed, 0 failed.**
+**Confirmed runtime results: 107 passed, 0 failed.**
 
 ## 4. Component Test Coverage
 
@@ -233,8 +233,8 @@ These tests cover Trade construction and attribute validation. All five test cas
 
 ### 4.4 MatchingEngineTests
 
-**Test cases:** 38  
-**Confirmed result:** 38 PASSED
+**Test cases:** 40  
+**Confirmed result:** 40 PASSED
 
 Compilation command:
 
@@ -274,6 +274,7 @@ Execution command:
 | `testIncomingOrderMatchesMultipleRestingOrders` | Matching one incoming order against multiple resting orders. | PASSED |
 | `testRemainingLimitOrderRestsInOrderBook` | Insertion of an unexecuted Limit order remainder into the OrderBook. | PASSED |
 | `testMarketOrderRemainderIsCanceled` | Cancellation of an unexecuted Market order remainder. | PASSED |
+| `testMarketOrderWithoutLiquidityIsCanceled` | Cancellation of a Market order without liquidity. | PASSED |
 
 #### ProcessOrder() — Trade Correctness
 
@@ -326,6 +327,7 @@ Execution command:
 |---|---|---|
 | `testInterruptedOrderIsRegistered` | Registration of an order when its processing is interrupted. | PASSED |
 | `testInterruptedOrderRecovery` | Successful recovery and resumption of an interrupted order. | PASSED |
+| `testInterruptedOrderRecoveryAfterConfirmedExecution` | Successful recovery and resumption of an interrupted and executed order.  | PASSED |
 | `testInterruptedOrderGetsBlockedAfterThreeFailures` | Blocking an interrupted order after three consecutive failed recovery attempts. | PASSED |
 | `testUnblockInterruptedOrder` | Manual unblocking of an interrupted order and resetting its failed-attempt counter. | PASSED |
 | `testUnblockInterruptedOrderInvalidCases` | Rejection of invalid manual unblock operations. | PASSED |
@@ -338,8 +340,8 @@ Execution command:
 
 ### 4.5 ProcessOrderResultTests
 
-**Test cases:** 5  
-**Confirmed result:** 5 PASSED
+**Test cases:** 6  
+**Confirmed result:** 6 PASSED
 
 Compilation command:
 
@@ -360,6 +362,7 @@ Execution command:
 | `testProcessOrderResultCompletedWithCanceledMarketRemainder` | Successful processing when an unfilled Market remainder is canceled. | PASSED |
 | `testProcessOrderResultFailedBeforeAnyTrade` | Failure reporting when processing fails before any execution is confirmed. | PASSED |
 | `testProcessOrderResultPartiallyProcessedAfterTrade` | Partial processing reporting when a later step fails after an execution has been confirmed. | PASSED |
+| `testProcessOrderResultRecoveryAfterConfirmedExecution` | Recovery after when an interrupted order has been confirmed. | PASSED |
 
 These tests validate the three processing outcomes:
 
@@ -444,11 +447,11 @@ The confirmed runtime test results are:
 
 - OrderTests: 22 passed.
 - OrderBookTests: 34 passed.
-- MatchingEngineTests: 38 passed.
-- ProcessOrderResultTests: 5 passed.
+- MatchingEngineTests: 40 passed.
+- ProcessOrderResultTests: 6 passed.
 - TradeTests: 5 passed.
 
-**Total confirmed: 104 runtime tests passed, 0 failed.**
+**Total confirmed: 107 runtime tests passed, 0 failed.**
 
 TradeTraitsTests contains six compile-time assertions covering copy and move properties of `Trade` and `TradeID`.
 
