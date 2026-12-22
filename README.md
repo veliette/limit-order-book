@@ -96,7 +96,7 @@ _Work in progress — the core order management, matching, and trade execution c
 
 **Matching Engine Unit Tests**
 
-- 40 tests passing.
+- 41 tests passing.
 
 **Process Order Result**
 
