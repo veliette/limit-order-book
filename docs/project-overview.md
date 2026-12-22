@@ -47,6 +47,7 @@ The simulator currently focuses on:
 - Handling of residual quantities from incoming orders.
 - Per-execution preparation and commit.
 - Reporting completed, partially processed, and failed incoming orders.
+- Interrupted-order storage, recovery, and resumption.
 
 ## Out of Scope
 
@@ -60,9 +61,9 @@ The project does not currently include:
 
 ## Current Development Status
 
-The foundational Order, OrderBook, Trade, and MatchingEngine components have been implemented. The project also includes execution preparation and commit mechanisms, trade history indexing, FIFO priority management, and structured processing results.
+The foundational Order, OrderBook, Trade, and MatchingEngine components have been implemented. The project also includes execution preparation and commit mechanisms, trade history indexing, FIFO priority management, structured processing results, and interrupted-order recovery.
 
-Current development is focused on completing documentation, consolidating test coverage, and strengthening integration and failure-recovery testing. Interrupted-order storage and resumption, market depth, and performance analysis remain future development goals.
+Current development is focused on completing technical documentation, consolidating test coverage, and performing broader integration and consistency validation. Market depth, multi-order market simulation, and performance benchmarking remain future development goals.
 
 ### Implemented
 
@@ -127,6 +128,11 @@ Current development is focused on completing documentation, consolidating test c
 - Execution preparation and commit mechanisms.
 - FIFO priority sequence overflow protection.
 - Unit tests covering matching behavior, execution priority, partial fills, multiple price levels, and failure scenarios.
+- Interrupted-order registration and storage.
+- Resumption of interrupted order processing.
+- Preservation of execution history and FIFO priority during recovery.
+- Failed recovery attempt tracking and blocked-order management.
+- Manual recovery unblocking.
 
 **ProcessOrderResult**
 
@@ -142,9 +148,7 @@ Current development is focused on completing documentation, consolidating test c
 
 **Further Development**
 
-- Interrupted-order storage, recovery, and resumption.
-- Preservation of FIFO priority across interrupted-order recovery and reinsertion.
-- Extended integration and failure-recovery tests.
+- Extended integration and failure-recovery testing.
 - Market depth representation and visualization.
 - Multi-order market simulation.
 - Performance analysis and benchmarking.
@@ -164,6 +168,4 @@ The MatchingEngine interacts with the OrderBook to identify and execute compatib
 
 Execution preparation and commit are implemented at the individual execution level. However, the processing of an entire incoming order is not fully atomic: if a later step fails after one or more executions have been committed, those executions remain recorded. `ProcessOrderResult` reports this partial progress.
 
-Interrupted-order storage and resumption are still under development.
-
-This separation keeps order representation, book management, matching logic, execution records, and processing outcomes modular and independently testable.
+This separation keeps order representation, book management, matching logic, execution records, and processing outcomes modular and independently testable. Interrupted-order recovery is handled by the MatchingEngine while preserving previously committed executions and FIFO priority.
