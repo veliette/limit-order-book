@@ -228,6 +228,8 @@ Previously committed trades remain recorded if a later processing step fails. Th
 
 ```text
 limit-order-book/
+├── benchmarks/
+│   └── OrderBookInsertionBenchmark.cpp
 ├── docs/
 │   ├── design-decisions.md
 │   ├── financial-concepts.md
