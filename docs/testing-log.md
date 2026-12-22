@@ -27,7 +27,7 @@ Tests are compiled and executed locally.
 | TradeTests | 5 | 5 | PASSED |
 | MatchingEngineTests | 41 | 41 | PASSED |
 | ProcessOrderResultTests | 6 | 6 | PASSED |
-| TradeTraitsTests | 6 compile-time assertions | Compile-time validation | Implemented |
+| TradeTraitsTests | 8 compile-time assertions | Compile-time validation | Implemented |
 
 **Confirmed runtime results: 108 passed, 0 failed.**
 
@@ -331,7 +331,7 @@ Execution command:
 | `testInterruptedOrderGetsBlockedAfterThreeFailures` | Blocking an interrupted order after three consecutive failed recovery attempts. | PASSED |
 | `testUnblockInterruptedOrder` | Manual unblocking of an interrupted order and resetting its failed-attempt counter. | PASSED |
 | `testUnblockInterruptedOrderInvalidCases` | Rejection of invalid manual unblock operations. | PASSED |
-| `testInterruptedOrderPreservesFifoPriority` | An interrupted order Preserves their FIFO priority. | PASSED |
+| `testInterruptedOrderPreservesFifoPriority` | Preservation of an interrupted order's FIFO priority. | PASSED |
 
 #### ProcessOrder() — Sequential Order
 
@@ -363,7 +363,7 @@ Execution command:
 | `testProcessOrderResultCompletedWithCanceledMarketRemainder` | Successful processing when an unfilled Market remainder is canceled. | PASSED |
 | `testProcessOrderResultFailedBeforeAnyTrade` | Failure reporting when processing fails before any execution is confirmed. | PASSED |
 | `testProcessOrderResultPartiallyProcessedAfterTrade` | Partial processing reporting when a later step fails after an execution has been confirmed. | PASSED |
-| `testProcessOrderResultRecoveryAfterConfirmedExecution` | Recovery after when an interrupted order has been confirmed. | PASSED |
+| `testProcessOrderResultRecoveryAfterConfirmedExecution` | Successful recovery after an interrupted order has a confirmed execution. | PASSED |
 
 These tests validate the three processing outcomes:
 
@@ -439,7 +439,6 @@ The current test suites validate individual components and selected interactions
 
 - Complete integration testing across all components.
 - Deterministic fault-injection testing for allocation and insertion failures is not implemented. Rollback paths have been reviewed through code analysis; exhaustive runtime verification of exceptional allocation paths remains outside the current test scope.
-- Multi-order market simulation.
 - Expanded performance analysis, including warm-up iterations and comparisons across different price-level distributions.
 
 ### 7. Initial Performance Benchmark
@@ -500,7 +499,7 @@ The confirmed runtime test results are:
 
 **Total confirmed: 108 runtime tests passed, 0 failed.**
 
-TradeTraitsTests contains six compile-time assertions covering copy and move properties of `Trade` and `TradeID`.
+TradeTraitsTests contains eight compile-time assertions covering copy and move properties of `Trade`, `TradeID` and `Order`.
 
 The current results demonstrate successful validation of the implemented component-level functionality and selected cross-component interactions. Broader integration testing, deterministic failure injection, and performance evaluation remain future development tasks.
 
