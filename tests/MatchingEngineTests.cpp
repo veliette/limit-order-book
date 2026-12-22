@@ -95,6 +95,7 @@ void testInterruptedOrderRecoveryAfterConfirmedExecution();
 void testInterruptedOrderGetsBlockedAfterThreeFailures();
 void testUnblockInterruptedOrder();
 void testUnblockInterruptedOrderInvalidCases();
+void testInterruptedOrderPreservesFifoPriority();
 //    Sequence:
 void testSequentialOrdersPreserveCumulativeState();
 
@@ -167,6 +168,7 @@ int main() {
     testInterruptedOrderGetsBlockedAfterThreeFailures();
     testUnblockInterruptedOrder();
     testUnblockInterruptedOrderInvalidCases();
+    testInterruptedOrderPreservesFifoPriority();
 
     //    Sequence:
 
@@ -1199,6 +1201,56 @@ void testUnblockInterruptedOrderInvalidCases() {
     assert(!engine.unblockInterruptedOrder(1));
 
     std::cout << "test UnblockInterruptedOrderInvalidCases(): PASSED\n";
+}
+
+void testInterruptedOrderPreservesFifoPriority() {
+    OrderBook book;
+    MatchingEngine engine(book);
+
+    Order buy1(1, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 50);
+    Order buy2(2, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 50);
+    Order buy3(3, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 50);
+
+    ProcessOrderResult first = engine.processOrder(buy1);
+
+    assert(first.order.getID() == 1);
+    assert(first.status == ProcessingStatus::Completed);
+    assert(first.order.getFifoPriority() == 1);
+
+    MatchingEngineTestAccess::setNextFifoPriority(engine, 1);
+
+    ProcessOrderResult second = engine.processOrder(buy2);
+
+    assert(MatchingEngineTestAccess::hasInterruptedOrder(engine, 2));
+    assert(!MatchingEngineTestAccess::isInterruptedOrderBlocked(engine, 2));
+    assert(second.order.getID() == 2);
+    assert(second.status == ProcessingStatus::Failed);
+    assert(second.order.getFifoPriority() == 1);
+    assert(MatchingEngineTestAccess::getInterruptedOrderPriority(engine, 2).value() == 1);
+
+    book.removeOrder(buy1.getID());
+
+    ProcessOrderResult third = engine.processOrder(buy3);
+
+    assert(third.order.getID() == 3);
+    assert(third.status == ProcessingStatus::Completed);
+    assert(third.order.getFifoPriority() == 2);
+
+    ProcessOrderResult secondRecovery = engine.resumeInterruptedOrder(buy2.getID());
+
+    assert(!MatchingEngineTestAccess::hasInterruptedOrder(engine, 2));
+    assert(secondRecovery.order.getID() == 2);
+    assert(secondRecovery.status == ProcessingStatus::Completed);
+    assert(secondRecovery.order.getFifoPriority() == 1);
+
+    assert(book.findOrder(3) != nullptr);
+    assert(book.findOrder(2) != nullptr);
+
+    assert(book.getBestBid() != nullptr);
+    assert(book.getBestBid()->getID() == 2);
+    assert(book.getBestBid()->getFifoPriority() == 1);
+
+    std::cout << "test InterruptedOrderPreservesFifoPriority(): PASSED\n";
 }
 
 //    Sequence:
