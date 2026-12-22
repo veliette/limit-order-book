@@ -25,11 +25,11 @@ Tests are compiled and executed locally.
 | OrderTests | 22 | 22 | PASSED |
 | OrderBookTests | 34 | 34 | PASSED |
 | TradeTests | 5 | 5 | PASSED |
-| MatchingEngineTests | 40 | 40 | PASSED |
+| MatchingEngineTests | 41 | 41 | PASSED |
 | ProcessOrderResultTests | 6 | 6 | PASSED |
-| TradeTraitsTests | 6 compile-time assertions | Compile-time validation | Implemented |
+| TradeTraitsTests | 8 compile-time assertions | Compile-time validation | Implemented |
 
-**Confirmed runtime results: 107 passed, 0 failed.**
+**Confirmed runtime results: 108 passed, 0 failed.**
 
 ## 4. Component Test Coverage
 
@@ -233,8 +233,8 @@ These tests cover Trade construction and attribute validation. All five test cas
 
 ### 4.4 MatchingEngineTests
 
-**Test cases:** 40  
-**Confirmed result:** 40 PASSED
+**Test cases:** 41  
+**Confirmed result:** 41 PASSED
 
 Compilation command:
 
@@ -331,6 +331,7 @@ Execution command:
 | `testInterruptedOrderGetsBlockedAfterThreeFailures` | Blocking an interrupted order after three consecutive failed recovery attempts. | PASSED |
 | `testUnblockInterruptedOrder` | Manual unblocking of an interrupted order and resetting its failed-attempt counter. | PASSED |
 | `testUnblockInterruptedOrderInvalidCases` | Rejection of invalid manual unblock operations. | PASSED |
+| `testInterruptedOrderPreservesFifoPriority` | Preservation of an interrupted order's FIFO priority. | PASSED |
 
 #### ProcessOrder() — Sequential Order
 
@@ -362,7 +363,7 @@ Execution command:
 | `testProcessOrderResultCompletedWithCanceledMarketRemainder` | Successful processing when an unfilled Market remainder is canceled. | PASSED |
 | `testProcessOrderResultFailedBeforeAnyTrade` | Failure reporting when processing fails before any execution is confirmed. | PASSED |
 | `testProcessOrderResultPartiallyProcessedAfterTrade` | Partial processing reporting when a later step fails after an execution has been confirmed. | PASSED |
-| `testProcessOrderResultRecoveryAfterConfirmedExecution` | Recovery after when an interrupted order has been confirmed. | PASSED |
+| `testProcessOrderResultRecoveryAfterConfirmedExecution` | Successful recovery after an interrupted order has a confirmed execution. | PASSED |
 
 These tests validate the three processing outcomes:
 
@@ -438,22 +439,67 @@ The current test suites validate individual components and selected interactions
 
 - Complete integration testing across all components.
 - Deterministic fault-injection testing for allocation and insertion failures is not implemented. Rollback paths have been reviewed through code analysis; exhaustive runtime verification of exceptional allocation paths remains outside the current test scope.
-- Multi-order market simulation.
-- Performance analysis and benchmarking.
+- Expanded performance analysis, including warm-up iterations and comparisons across different price-level distributions.
 
-## 7. Overall Testing Status
+### 7. Initial Performance Benchmark
+
+An initial benchmark was implemented to measure `OrderBook` insertion performance.
+
+#### OrderBook Insertion Benchmark
+
+**Workload configuration:**
+- 10,000 preconstructed Buy Limit orders.
+- 10,000 distinct price levels.
+- Quantity: 10 per order.
+- 10 independent repetitions.
+- A fresh `OrderBook` instance is created for each repetition.
+
+**Measurement methodology:**
+
+- Uses `std::chrono::steady_clock`.
+- Measures only the execution time of the `insertOrder()` loop.
+- Order construction takes place before the timed section.
+- Inserted orders are validated using `findOrder()` after timing.
+- Reports elapsed time, throughput, average, median, minimum, maximum, standard deviation, and coefficient of variation.
+
+#### Recorded Results
+
+One benchmark execution produced the following results:
+
+| Metric | Result |
+|---|---:|
+| Orders per repetition | 10,000 |
+| Repetitions | 10 |
+| Average time | 17,306.4 μs |
+| Average throughput | 578,187 orders/second |
+| Throughput from average time | 577,821 orders/second |
+| Median throughput | 580,380 orders/second |
+| Minimum throughput | 539,450 orders/second |
+| Maximum throughput | 591,370 orders/second |
+| Standard deviation | 470.098 μs |
+| Coefficient of variation | 2.71632% |
+
+#### Interpretation and Limitations
+
+The recorded execution shows relatively consistent insertion times across the ten repetitions, with a coefficient of variation of approximately 2.72%.
+
+These results represent one benchmark execution under a specific workload and environment. They should not be interpreted as guaranteed or universal performance figures.
+
+The current benchmark does not include warm-up iterations and evaluates only one price-level distribution. Further work is required to compare different workloads and improve the reliability of performance analysis.
+
+## 8. Overall Testing Status
 
 The confirmed runtime test results are:
 
 - OrderTests: 22 passed.
 - OrderBookTests: 34 passed.
-- MatchingEngineTests: 40 passed.
+- MatchingEngineTests: 41 passed.
 - ProcessOrderResultTests: 6 passed.
 - TradeTests: 5 passed.
 
-**Total confirmed: 107 runtime tests passed, 0 failed.**
+**Total confirmed: 108 runtime tests passed, 0 failed.**
 
-TradeTraitsTests contains six compile-time assertions covering copy and move properties of `Trade` and `TradeID`.
+TradeTraitsTests contains eight compile-time assertions covering copy and move properties of `Trade`, `TradeID` and `Order`.
 
 The current results demonstrate successful validation of the implemented component-level functionality and selected cross-component interactions. Broader integration testing, deterministic failure injection, and performance evaluation remain future development tasks.
 

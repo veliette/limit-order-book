@@ -27,7 +27,7 @@ The system is being developed incrementally, with an emphasis on data structure 
 
 ## Current Development Status
 
-_Work in progress — the core order management, matching, and trade execution components are implemented and covered by independent test suites. Current development focuses on completing technical documentation, validating the repository as a whole, expanding integration coverage where necessary, and evaluating performance._
+_Work in progress — the core order management, matching, and trade execution components are implemented and covered by independent test suites. An initial OrderBook insertion benchmark has also been implemented. Current development focuses on completing technical documentation, validating the repository as a whole, expanding integration coverage where necessary, and extending performance evaluation._
 
 ### Implemented
 
@@ -70,7 +70,7 @@ _Work in progress — the core order management, matching, and trade execution c
 
 **Trade Tests**
 
-- 6 tests passing.
+- 5 tests passing.
 
 **Trade Compile-Time Checks**
 
@@ -96,7 +96,7 @@ _Work in progress — the core order management, matching, and trade execution c
 
 **Matching Engine Unit Tests**
 
-- 40 tests passing.
+- 41 tests passing.
 
 **Process Order Result**
 
@@ -111,12 +111,40 @@ _Work in progress — the core order management, matching, and trade execution c
 
 **Process Order Result Tests**
 
-- 5 tests passing.
+- 6 tests passing.
 - Full execution result validation.
 - Partially filled resting limit order validation.
 - Canceled market remainder validation.
 - Failure before any trade.
 - Partial processing after a confirmed trade.
+
+### Performance Benchmarking
+
+An initial insertion benchmark is available for evaluating OrderBook insertion performance.
+
+**OrderBook Insertion Benchmark**
+
+- Inserts 10,000 preconstructed Limit orders.
+- Measures insertion time using `std::chrono::steady_clock`.
+- Runs 10 independent repetitions, creating a fresh OrderBook for each run.
+- Validates inserted orders after the timed section.
+- Reports elapsed time, throughput, average, median, minimum and maximum throughput, standard deviation, and coefficient of variation.
+
+The current benchmark uses 10,000 distinct price levels. Results are preliminary and depend on the execution environment.
+
+**Compilation**
+
+```bash
+g++ -std=c++17 -Wall -Wextra -Wpedantic -Iinclude benchmarks/OrderBookInsertionBenchmark.cpp src/OrderBook.cpp -o OrderBookBenchmark.exe
+```
+
+**Execution (Windows PowerShell)**
+
+```powershell
+.\OrderBookBenchmark.exe
+```
+
+Further work includes warm-up iterations, automated comparison of different price-level distributions, and expanded performance analysis.
 
 ### Remaining Work
 
@@ -124,7 +152,8 @@ _Work in progress — the core order management, matching, and trade execution c
 - Deterministic fault-injection testing for exceptional allocation and insertion paths.
 - Market depth representation and visualization.
 - Multi-order market simulation.
-- Performance benchmarking and analysis.
+- Expanded performance analysis across different price-level distributions.
+- Benchmark warm-up iterations and improved measurement methodology.
 - Final documentation review and project cleanup.
 
 ## Design Decisions
@@ -200,6 +229,8 @@ Previously committed trades remain recorded if a later processing step fails. Th
 
 ```text
 limit-order-book/
+├── benchmarks/
+│   └── OrderBookInsertionBenchmark.cpp
 ├── docs/
 │   ├── design-decisions.md
 │   ├── financial-concepts.md
@@ -306,7 +337,7 @@ On Linux/macOS, compile the executables without the `.exe` extension and run:
 ```bash
 ./OrderTests
 ./OrderBookTests
-./ProcessOrderResultTests.exe
+./ProcessOrderResultTests
 ./TradeTests
 ./TradeTraitsTests
 ./MatchingEngineTests

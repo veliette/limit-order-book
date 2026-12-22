@@ -63,7 +63,9 @@ The project does not currently include:
 
 The foundational Order, OrderBook, Trade, and MatchingEngine components have been implemented. The project also includes execution preparation and commit mechanisms, trade history indexing, FIFO priority management, structured processing results, and interrupted-order recovery.
 
-Current development is focused on completing technical documentation, consolidating test coverage, and performing broader integration and consistency validation. Market depth, multi-order market simulation, and performance benchmarking remain future development goals.
+Current development is focused on completing technical documentation, consolidating test coverage, and performing broader integration and consistency validation. An initial OrderBook insertion benchmark has been implemented to measure insertion throughput under a workload with 10,000 distinct price levels. Further performance analysis, including additional workload distributions and warm-up iterations, remains pending.
+
+Market depth representation and multi-order market simulation also remain future development goals.
 
 ### Implemented
 
@@ -144,6 +146,15 @@ Current development is focused on completing technical documentation, consolidat
 - Preservation and reporting of executions already committed when a later processing step fails.
 - Tests covering successful processing, resting Limit orders, canceled Market remainders, failure before execution, and partial processing after a confirmed execution.
 
+**Performance Benchmarking**
+
+- Initial OrderBook insertion benchmark.
+- Measurement of insertion time using `std::chrono::steady_clock`.
+- Throughput calculation in orders per second.
+- Ten independent repetitions using a fresh OrderBook for each run.
+- Statistical reporting including average, median, minimum, maximum, standard deviation, and coefficient of variation.
+- Post-measurement validation of inserted orders.
+
 ### Planned
 
 **Further Development**
@@ -151,7 +162,8 @@ Current development is focused on completing technical documentation, consolidat
 - Extended integration and failure-recovery testing.
 - Market depth representation and visualization.
 - Multi-order market simulation.
-- Performance analysis and benchmarking.
+- Expanded performance analysis across different price-level distributions.
+- Benchmark warm-up iterations and improved measurement methodology.
 - Further architectural and performance improvements.
 
 ## Architecture and Responsibilities
