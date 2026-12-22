@@ -70,7 +70,7 @@ _Work in progress — the core order management, matching, and trade execution c
 
 **Trade Tests**
 
-- 5 tests passing.
+- 6 tests passing.
 
 **Trade Compile-Time Checks**
 
@@ -96,7 +96,7 @@ _Work in progress — the core order management, matching, and trade execution c
 
 **Matching Engine Unit Tests**
 
-- 38 tests passing.
+- 40 tests passing.
 
 **Process Order Result**
 
