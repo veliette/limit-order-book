@@ -18,6 +18,7 @@ void testProcessOrderResultCompletedWithRestingLimitOrder();
 void testProcessOrderResultCompletedWithCanceledMarketRemainder();
 void testProcessOrderResultFailedBeforeAnyTrade();
 void testProcessOrderResultPartiallyProcessedAfterTrade();
+void testProcessOrderResultRecoveryAfterConfirmedExecution();
 
 int main() {
 
@@ -26,6 +27,7 @@ int main() {
     testProcessOrderResultCompletedWithCanceledMarketRemainder();
     testProcessOrderResultFailedBeforeAnyTrade();
     testProcessOrderResultPartiallyProcessedAfterTrade();
+    testProcessOrderResultRecoveryAfterConfirmedExecution();
 
     return 0;
 }
@@ -267,5 +269,61 @@ void testProcessOrderResultPartiallyProcessedAfterTrade() {
     assert(duplicateRejected);
 
     std::cout << "test ProcessOrderResultPartiallyProcessedAfterTrade(): PASSED\n";
+}
+
+
+void testProcessOrderResultRecoveryAfterConfirmedExecution() {
+    OrderBook book;
+    MatchingEngine engine(book);
+
+    Order buy{1, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 8};
+    Order sell{2, Side::Sell, OrderType::Limit, std::optional<Price>{100}, 10};
+
+    ProcessOrderResult buyResult = engine.processOrder(buy);
+    assert(buyResult.status == ProcessingStatus::Completed);
+
+    MatchingEngineTestAccess::setNextFifoPriority(
+        engine, std::numeric_limits<FifoPriority>::max()
+    );
+
+    ProcessOrderResult result = engine.processOrder(sell);
+
+    assert(result.status == ProcessingStatus::PartiallyProcessed);
+    assert(result.confirmedTrades.size() == 1);
+    assert(result.confirmedTrades[0] == 0);
+    assert(result.error != nullptr);
+
+    bool expectedException = false;
+
+    try {
+        std::rethrow_exception(result.error);
+    } catch (const std::length_error&) {
+        expectedException = true;
+    }
+
+    assert(expectedException);
+
+    assert(result.order.getID() == 2);
+    assert(result.order.getStatus() == OrderStatus::PartiallyFilled);
+    assert(result.order.getRemainingQuantity() == 2);
+
+    MatchingEngineTestAccess::setNextFifoPriority(engine, 2);
+
+    ProcessOrderResult recoveryResult = engine.resumeInterruptedOrder(sell.getID());
+
+    assert(recoveryResult.status == ProcessingStatus::Completed);
+    assert(recoveryResult.confirmedTrades.empty());
+    assert(recoveryResult.error == nullptr);
+
+    assert(recoveryResult.order.getID() == 2);
+    assert(recoveryResult.order.getStatus() == OrderStatus::PartiallyFilled);
+    assert(recoveryResult.order.getRemainingQuantity() == 2);
+
+    assert(book.getBestAsk() != nullptr);
+    assert(book.getBestAsk()->getID() == 2);
+    assert(book.getBestAsk()->getStatus() == OrderStatus::PartiallyFilled);
+    assert(book.getBestAsk()->getRemainingQuantity() == 2);
+
+    std::cout << "test ProcessOrderResultRecoveryAfterConfirmedExecution(): PASSED\n";
 }
 

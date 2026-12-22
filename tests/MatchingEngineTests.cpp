@@ -62,6 +62,7 @@ void testPartialExecution();
 void testIncomingOrderMatchesMultipleRestingOrders();
 void testRemainingLimitOrderRestsInOrderBook();
 void testMarketOrderRemainderIsCanceled();
+void testMarketOrderWithoutLiquidityIsCanceled();
 //   Trade correctness:
 void testTradePriceUsesRestingOrderPrice();
 void testTradeIDsAreCorrect();
@@ -87,9 +88,10 @@ void testIncomingOrderFullyFilledAcrossMultipleLevels();
 void testProcessOrderUniqueID();
 void testProcessOrderDuplicateID();
 void testProcessOrderDuplicateIDAfterMarketOrder();
-//   InterrumptedOrders:
+//   InterruptedOrders:
 void testInterruptedOrderIsRegistered();
 void testInterruptedOrderRecovery();
+void testInterruptedOrderRecoveryAfterConfirmedExecution();
 void testInterruptedOrderGetsBlockedAfterThreeFailures();
 void testUnblockInterruptedOrder();
 void testUnblockInterruptedOrderInvalidCases();
@@ -120,6 +122,7 @@ int main() {
     testIncomingOrderMatchesMultipleRestingOrders();
     testRemainingLimitOrderRestsInOrderBook();
     testMarketOrderRemainderIsCanceled();
+    testMarketOrderWithoutLiquidityIsCanceled();
 
     //   Trade correctness:
 
@@ -156,10 +159,11 @@ int main() {
     testProcessOrderDuplicateID();
     testProcessOrderDuplicateIDAfterMarketOrder();
 
-    //   InterrumptedOrders:
+    //   InterruptedOrders:
 
     testInterruptedOrderIsRegistered();
     testInterruptedOrderRecovery();
+    testInterruptedOrderRecoveryAfterConfirmedExecution();
     testInterruptedOrderGetsBlockedAfterThreeFailures();
     testUnblockInterruptedOrder();
     testUnblockInterruptedOrderInvalidCases();
@@ -392,6 +396,29 @@ void testMarketOrderRemainderIsCanceled() {
     assert(engine.getTrades()[0].getQuantity() == 30);
 
     std::cout << "test MarketOrderRemainderIsCanceled(): PASSED\n";
+}
+
+void testMarketOrderWithoutLiquidityIsCanceled() {
+    OrderBook book;
+    MatchingEngine engine(book);
+
+    Order buy(1, Side::Buy, OrderType::Market, std::nullopt, 50);
+
+    ProcessOrderResult result = engine.processOrder(buy);
+
+    assert(result.status == ProcessingStatus::Completed);
+
+    assert(result.order.getID() == 1);
+    assert(result.order.getStatus() == OrderStatus::Canceled);
+    assert(result.order.getRemainingQuantity() == 50);
+
+    assert(engine.getTrades().empty());
+
+    assert(book.getBestBid() == nullptr);
+    assert(book.getBestAsk() == nullptr);
+    assert(book.findOrder(1) == nullptr);
+
+    std::cout << "test MarketOrderWithoutLiquidityIsCanceled(): PASSED\n";
 }
 
 //   Trade correctness:
@@ -923,7 +950,7 @@ void testProcessOrderDuplicateIDAfterMarketOrder() {
     std::cout << "test ProcessOrderDuplicateIDAfterMarketOrder(): PASSED\n";
 }
 
-//   InterrumptedOrders:
+//   InterruptedOrders:
 
 void testInterruptedOrderIsRegistered() {
     OrderBook book;
@@ -980,6 +1007,92 @@ void testInterruptedOrderRecovery() {
     assert(engine.getTrades().empty());
 
     std::cout << "test InterruptedOrderRecovery(): PASSED\n";
+}
+
+void testInterruptedOrderRecoveryAfterConfirmedExecution() {
+    OrderBook book;
+    MatchingEngine engine(book);
+
+    Order sell(1, Side::Sell, OrderType::Limit, std::optional<Price>{100}, 20);
+    Order buy(2, Side::Buy, OrderType::Limit, std::optional<Price>{100}, 50);
+
+    // Insert the resting order using a valid FIFO priority.
+    ProcessOrderResult sellResult = engine.processOrder(sell);
+
+    assert(sellResult.status == ProcessingStatus::Completed);
+    assert(book.getBestAsk() != nullptr);
+    assert(book.getBestAsk()->getID() == 1);
+
+    // Force a failure when the incoming order tries to rest its remainder.
+    MatchingEngineTestAccess::setNextFifoPriority(
+        engine,
+        std::numeric_limits<FifoPriority>::max()
+    );
+
+    ProcessOrderResult initialResult = engine.processOrder(buy);
+
+    // One execution must be preserved despite the subsequent failure.
+    assert(initialResult.status == ProcessingStatus::PartiallyProcessed);
+    assert(initialResult.order.getID() == 2);
+    assert(initialResult.order.getRemainingQuantity() == 30);
+    assert(initialResult.order.getStatus() == OrderStatus::PartiallyFilled);
+
+    assert(initialResult.confirmedTrades.size() == 1);
+    assert(initialResult.confirmedTrades[0] == 0);
+
+    assert(engine.getTrades().size() == 1);
+    assert(engine.getTrades()[0].getBuyOrderID() == 2);
+    assert(engine.getTrades()[0].getSellOrderID() == 1);
+    assert(engine.getTrades()[0].getQuantity() == 20);
+    assert(engine.getTrades()[0].getPrice() == 100);
+
+    assert(MatchingEngineTestAccess::hasInterruptedOrder(engine, 2));
+    assert(!MatchingEngineTestAccess::getInterruptedOrderPriority(engine, 2).has_value());
+
+    assert(book.findOrder(1) == nullptr);
+    assert(book.findOrder(2) == nullptr);
+
+    // Restore a valid priority and resume the interrupted order.
+    MatchingEngineTestAccess::setNextFifoPriority(engine, 2);
+
+    ProcessOrderResult recoveryResult = engine.resumeInterruptedOrder(2);
+
+    assert(recoveryResult.status == ProcessingStatus::Completed);
+    assert(recoveryResult.order.getID() == 2);
+    assert(recoveryResult.order.getRemainingQuantity() == 30);
+    assert(recoveryResult.order.getStatus() == OrderStatus::PartiallyFilled);
+
+    assert(recoveryResult.confirmedTrades.empty());
+
+    assert(!MatchingEngineTestAccess::hasInterruptedOrder(engine, 2));
+
+    // The previously confirmed trade must not be duplicated.
+    assert(engine.getTrades().size() == 1);
+
+    const Order* restingBuy = book.findOrder(2);
+
+    assert(restingBuy != nullptr);
+    assert(restingBuy->getRemainingQuantity() == 30);
+    assert(restingBuy->getStatus() == OrderStatus::PartiallyFilled);
+
+    assert(book.getBestAsk() == nullptr);
+    assert(book.getBestBid() != nullptr);
+    assert(book.getBestBid()->getID() == 2);
+
+    // Both orders must retain their trade history.
+    auto buyTrades = engine.getTradesForOrder(2);
+    auto sellTrades = engine.getTradesForOrder(1);
+
+    assert(buyTrades.has_value());
+    assert(sellTrades.has_value());
+
+    assert(buyTrades->size() == 1);
+    assert((*buyTrades)[0] == 0);
+
+    assert(sellTrades->size() == 1);
+    assert((*sellTrades)[0] == 0);
+
+    std::cout << "test InterruptedOrderRecoveryAfterConfirmedExecution(): PASSED\n";
 }
 
 void testInterruptedOrderGetsBlockedAfterThreeFailures() {
