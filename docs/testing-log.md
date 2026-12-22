@@ -25,11 +25,11 @@ Tests are compiled and executed locally.
 | OrderTests | 22 | 22 | PASSED |
 | OrderBookTests | 34 | 34 | PASSED |
 | TradeTests | 5 | 5 | PASSED |
-| MatchingEngineTests | 40 | 40 | PASSED |
+| MatchingEngineTests | 41 | 41 | PASSED |
 | ProcessOrderResultTests | 6 | 6 | PASSED |
 | TradeTraitsTests | 6 compile-time assertions | Compile-time validation | Implemented |
 
-**Confirmed runtime results: 107 passed, 0 failed.**
+**Confirmed runtime results: 108 passed, 0 failed.**
 
 ## 4. Component Test Coverage
 
@@ -233,8 +233,8 @@ These tests cover Trade construction and attribute validation. All five test cas
 
 ### 4.4 MatchingEngineTests
 
-**Test cases:** 40  
-**Confirmed result:** 40 PASSED
+**Test cases:** 41  
+**Confirmed result:** 41 PASSED
 
 Compilation command:
 
@@ -331,6 +331,7 @@ Execution command:
 | `testInterruptedOrderGetsBlockedAfterThreeFailures` | Blocking an interrupted order after three consecutive failed recovery attempts. | PASSED |
 | `testUnblockInterruptedOrder` | Manual unblocking of an interrupted order and resetting its failed-attempt counter. | PASSED |
 | `testUnblockInterruptedOrderInvalidCases` | Rejection of invalid manual unblock operations. | PASSED |
+| `testInterruptedOrderPreservesFifoPriority` | An interrupted order Preserves their FIFO priority. | PASSED |
 
 #### ProcessOrder() — Sequential Order
 
@@ -447,11 +448,11 @@ The confirmed runtime test results are:
 
 - OrderTests: 22 passed.
 - OrderBookTests: 34 passed.
-- MatchingEngineTests: 40 passed.
+- MatchingEngineTests: 41 passed.
 - ProcessOrderResultTests: 6 passed.
 - TradeTests: 5 passed.
 
-**Total confirmed: 107 runtime tests passed, 0 failed.**
+**Total confirmed: 108 runtime tests passed, 0 failed.**
 
 TradeTraitsTests contains six compile-time assertions covering copy and move properties of `Trade` and `TradeID`.
 
