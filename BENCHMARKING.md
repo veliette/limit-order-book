@@ -31,6 +31,7 @@ This experiment focuses exclusively on order insertion. Matching performance, ca
 - IDE / terminal: Visual Studio Code integrated terminal
 
 **Compiler configuration**
+- GCC 16.2.0 (MSYS2 Rev4)
 
 ```bash
 g++ -std=c++17 -O2 -DNDEBUG -Wall -Wextra -Wpedantic -Iinclude benchmarks/OrderBookInsertionBenchmark.cpp src/OrderBook.cpp -o OrderBookBenchmark.exe
@@ -43,10 +44,12 @@ g++ -std=c++17 -O2 -DNDEBUG -Wall -Wextra -Wpedantic -Iinclude benchmarks/OrderB
 Each scenario inserts 10,000 Buy Limit orders into a fresh `OrderBook`.
 
 All orders have:
-- Sequential IDs, starting at 1.
-- Quantity: 10.
-- Prices distributed across the configured number of price levels.
-- FIFO priorities assigned in insertion order.
+- Sequential IDs, starting at 1
+- Side: Buy
+- Type: Limit
+- Quantity: 10
+- Prices distributed across the configured number of price levels
+- FIFO priorities assigned in insertion order
 
 The price assigned to each order follows a cyclic distribution:
 
@@ -76,9 +79,7 @@ The benchmark measures only the insertion loop using `std::chrono::steady_clock`
 
 Order generation takes place outside the timed interval.
 
-After insertion, the benchmark validates that every expected order can be found using `findOrder`. Validation is also performed outside the timed interval.
-
-An execution that fails validation is treated as invalid.
+After the timed insertion loop, the benchmark checks that every generated order can be located using `findOrder`. Since `insertOrder` returns void, insertion acceptance is not checked directly. The post-insertion lookup acts as an indirect validation of order accessibility.
 
 ## 5. Metrics
 
