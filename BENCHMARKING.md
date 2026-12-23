@@ -110,12 +110,12 @@ A lower CV indicates lower relative dispersion across repetitions. It does not, 
 
 **Release build — 20 repetitions per scenario**
 
-| Price levels | Average time (µs) | Average throughput (orders/s) | Median throughput (orders/s) | Std. dev. (µs) | CV |
-|---:|---:|---:|---:|---:|---:|
-| 1 | 2,846.20 | 3,530,120 | 3,605,750 | 215.083 | 7.56% |
-| 10 | 2,578.21 | 3,904,000 | 3,904,570 | 213.793 | 8.29% |
-| 100 | 2,498.30 | 4,012,050 | 4,041,550 | 124.278 | 4.97% |
-| 10,000 | 4,459.68 | 2,266,560 | 2,273,760 | 474.800 | 10.65% |
+| Price levels | Average time (µs) | Average throughput (orders/s) | Throughput from average time (orders/s) | Min throughput (orders/s) | Max throughput (orders/s) | Median throughput (orders/s) | Std. dev. (µs) | CV |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 2,846.20 | 3,530,120 | 3,513,460 | 2,804,730 | 3,794,630 | 3,605,750 | 215.083 | 7.56% |
+| 10 | 2,578.21 | 3,904,000 | 3,878,670 | 3,267,550 | 4,527,550 | 3,904,570 | 213.793 | 8.29% |
+| 100 | 2,498.30 | 4,012,050 | 4,002,730 | 3,656,040 | 4,311,650 | 4,041,550 | 124.278 | 4.97% |
+| 10,000 | 4,459.68 | 2,266,560 | 2,242,320 | 1,884,840 | 2,660,490 | 2,273,760 | 474.800 | 10.65% |
 
 ### 6.1 Initial Observations
 
@@ -152,6 +152,7 @@ The following limitations should be considered:
 - Short benchmark executions can be sensitive to system-level noise.
 - A successful `findOrder` validation confirms order accessibility but does not independently verify every internal data structure invariant.
 - The current workload measures insertion only and does not represent a complete trading workload.
+- The benchmark does not explicitly catch exceptions thrown during insertion. An unexpected insertion exception therefore terminates the benchmark rather than producing a controlled failure report.
 
 The results should therefore be treated as an initial performance baseline rather than a definitive characterization of the implementation.
 
