@@ -63,7 +63,7 @@ The project does not currently include:
 
 The foundational Order, OrderBook, Trade, and MatchingEngine components have been implemented. The project also includes execution preparation and commit mechanisms, trade history indexing, FIFO priority management, structured processing results, and interrupted-order recovery.
 
-Current development is focused on completing technical documentation, consolidating test coverage, and performing broader integration and consistency validation. An initial OrderBook insertion benchmark has been implemented to measure insertion throughput under a workload with 10,000 distinct price levels. Further performance analysis, including additional workload distributions and warm-up iterations, remains pending.
+Current development is focused on completing technical documentation, validating consistency across the repository, and expanding integration and failure-recovery testing. An initial OrderBook insertion benchmark has also been implemented to measure insertion throughput under a workload with 10,000 distinct price levels. Further performance analysis, including additional workload distributions and warm-up iterations, remains pending.
 
 Market depth representation and multi-order market simulation also remain future development goals.
 
@@ -154,6 +154,8 @@ Market depth representation and multi-order market simulation also remain future
 - Ten independent repetitions using a fresh OrderBook for each run.
 - Statistical reporting including average, median, minimum, maximum, standard deviation, and coefficient of variation.
 - Post-measurement validation of inserted orders.
+- Benchmark workload consisting of 10,000 preconstructed Buy Limit orders.
+- Evaluation of a workload with 10,000 distinct price levels.
 
 ### Planned
 
@@ -164,7 +166,7 @@ Market depth representation and multi-order market simulation also remain future
 - Multi-order market simulation.
 - Expanded performance analysis across different price-level distributions.
 - Benchmark warm-up iterations and improved measurement methodology.
-- Further architectural and performance improvements.
+- Further architectural refinements and performance optimization.
 
 ## Architecture and Responsibilities
 
